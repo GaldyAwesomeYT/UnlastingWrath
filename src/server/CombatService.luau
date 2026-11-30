@@ -465,6 +465,43 @@ Remotes.Dash.OnServerEvent:Connect(function(player)
 	s.dashUntil = now + Config.DashDuration
 end)
 
+-- Kick: no damage. If the other fighter is in front and within Config.KickRange, they are shoved back
+-- (the victim's client applies it, since it owns its physics). A dash dodges it; combat must be live.
+local KICK_MIN_DOT = nil -- cos(KickAngle), set once below
+local lastKick = setmetatable({}, { __mode = "k" })
+Remotes.Kick.OnServerEvent:Connect(function(player)
+	local character = player.Character
+	if not isAlive(character) then return end
+	local s = getState(character)
+	local now = os.clock()
+	if RoundState.paused or s.sheathed or now < s.stunnedUntil then return end
+	if lastKick[character] and now - lastKick[character] < Config.KickCooldown then return end
+	lastKick[character] = now
+
+	KICK_MIN_DOT = KICK_MIN_DOT or math.cos(math.rad(Config.KickAngle))
+	local root = character.HumanoidRootPart
+	for _, other in ipairs(Players:GetPlayers()) do
+		local target = other.Character
+		if other ~= player and isAlive(target) and canFight(character, target) then
+			local offset = target.HumanoidRootPart.Position - root.Position
+			local flat = Vector3.new(offset.X, 0, offset.Z)
+			local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+			if flat.Magnitude > 0.01 and look.Magnitude > 0.01 and flat.Magnitude <= Config.KickRange
+				and flat.Unit:Dot(look.Unit) >= KICK_MIN_DOT then
+				if now < getState(target).dashUntil then
+					notify(target, "Dodged")
+				else
+					local push = flat.Unit * Config.KickKnockback + Vector3.new(0, Config.KickLift, 0)
+					Remotes.Knockback:FireClient(other, push)
+					lastHits[target] = { player = player, time = now } -- credit, if they end up out of the ring
+					notify(target, "Kicked")
+					notify(character, "Hit")
+				end
+			end
+		end
+	end
+end)
+
 local function nearestLivingPlayer(model)
 	local root = model:FindFirstChild("HumanoidRootPart")
 	local best, bestDist = nil, Config.DummyAggroRange

@@ -138,14 +138,10 @@ local function resetAfterKill(message)
 	broadcast("FIGHT!")
 end
 
-local function onDeath(player, character)
-	if not RoundState.active then return end
-
-	local last = CombatService.getLastAttacker(character)
-	if not last or last.player == player then return end
-	if os.clock() - last.time > Config.KillCredit then return end
-
-	local killer = last.player
+-- Credits `killer` with a point and either ends the match or starts the reset countdown.
+-- `reason` is the text after the name, e.g. "scored a kill" or "won a ring-out".
+local function awardPoint(killer, reason)
+	RoundState.paused = true -- stops a second point (e.g. both fighters out at once) before the reset starts
 	kills[killer] = (kills[killer] or 0) + 1
 	broadcastScores()
 	LeaderboardService.recordKill(killer) -- all-time global and regional totals
@@ -156,7 +152,39 @@ local function onDeath(player, character)
 		return
 	end
 
-	task.spawn(resetAfterKill, killer.Name .. " scored a kill (" .. kills[killer] .. "/" .. Config.KillsToWin .. ")")
+	task.spawn(resetAfterKill, killer.Name .. " " .. reason .. " (" .. kills[killer] .. "/" .. Config.KillsToWin .. ")")
+end
+
+local function onDeath(player, character)
+	if not RoundState.active or RoundState.paused then return end
+
+	local last = CombatService.getLastAttacker(character)
+	if not last or last.player == player then return end
+	if os.clock() - last.time > Config.KillCredit then return end
+
+	awardPoint(last.player, "scored a kill")
+end
+
+-- Sumo rule: a fighter who leaves the dohyo (too far from its center, or well below its floor) loses the
+-- point to the other fighter. No health is lost. Checked a few times a second while combat is live.
+local function checkRingOut()
+	if not (Config.RingOutEnabled and RoundState.active and not RoundState.paused) then return end
+	for _, player in ipairs(matchFighters) do
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if root and humanoid and humanoid.Health > 0 then
+			local offset = root.Position - Config.DuelArenaCenter
+			local flatDistance = Vector3.new(offset.X, 0, offset.Z).Magnitude
+			if flatDistance > Config.DohyoRadius or offset.Y < -Config.RingOutDrop then
+				for _, other in ipairs(matchFighters) do
+					if other ~= player then
+						awardPoint(other, "won a ring-out on " .. player.Name)
+						return
+					end
+				end
+			end
+		end
+	end
 end
 
 local function watchCharacter(player, character)
@@ -358,6 +386,12 @@ function GameService.start()
 	end)
 	Remotes.Ready.OnServerEvent:Connect(setReady)
 	Remotes.Options.OnServerEvent:Connect(setOptions)
+	task.spawn(function()
+		while true do
+			task.wait(0.1)
+			checkRingOut()
+		end
+	end)
 	task.spawn(runLoop)
 end
 

@@ -125,6 +125,23 @@ local Config = {
 	CameraHeight = 0.5,           -- studs above the head
 	CameraPanTime = 0.8,          -- seconds for the smooth pan when the blade is sheathed or drawn (locked camera <-> normal camera)
 
+	-- Kick: no damage. Shoves the opponent back (toward the ring edge) and credits a ring-out.
+	KickKey = "G",                -- Enum.KeyCode name; rebindable on the Controls page
+	KickRange = 4.5,              -- studs in front of the kicker that a kick reaches
+	KickAngle = 60,               -- degrees either side of straight ahead that count as "in front"
+	KickCooldown = 1.5,           -- seconds between kicks
+	KickKnockback = 55,           -- studs/second of push on the victim, horizontal
+	KickLift = 12,                -- studs/second of upward push, so the victim isn't dragged by friction
+
+	-- Ring-out (sumo rules): leaving the dohyo scores a point for the opponent. No health is lost.
+	RingOutEnabled = true,
+	DohyoRadius = 18,             -- studs from DuelArenaCenter; the rope ring's outer radius is ~19.4, so 18 is just inside the bales
+	RingOutDrop = 3,              -- studs below the dohyo floor that also counts as out (falling off an edge)
+
+	-- Real-time lighting: the world's time of day follows each player's own device clock.
+	RealTimeLighting = true,
+	LightingUpdateTime = 30,      -- seconds between clock checks (the sky eases between them)
+
 	-- Dash / dodge
 	DashKey = "LeftShift",        -- Enum.KeyCode name; SHIFT on the keyboard
 	DashSpeed = 60,               -- studs/second while dashing (walk speed is 16)

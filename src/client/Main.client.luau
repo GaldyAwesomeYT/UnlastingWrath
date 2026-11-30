@@ -92,6 +92,7 @@ local FEEDBACK = {
 	Clash = { text = "CLASH!", color = Color3.fromRGB(255, 170, 60) },
 	Weakened = { text = "WEAKENED", color = Color3.fromRGB(190, 110, 255) },
 	Cut = { text = "CUT!", color = Color3.fromRGB(150, 230, 110) },
+	Kicked = { text = "KICKED!", color = Color3.fromRGB(255, 140, 90) },
 }
 
 -- Parry effects: a green screen flash and an optional sound on the defender's screen.
@@ -695,6 +696,15 @@ end)
 
 -- Blade swings need no click: the blade follows the mouse (Weapon.luau). F guards; holding right mouse looks around.
 -- Holding Left Alt frees the cursor and locks gameplay input (no dash, no guard) until it's released.
+local lastKick = -math.huge -- time of this player's last kick (the server enforces the real cooldown)
+-- Being kicked: the server sends a push, applied here because this client owns its character's physics.
+Remotes.Knockback.OnClientEvent:Connect(function(push)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if root and typeof(push) == "Vector3" and push.Magnitude < 200 then
+		root.AssemblyLinearVelocity = push
+	end
+end)
+
 local guardHeld = false
 local function setGuard(held)
 	guardHeld = held
@@ -730,6 +740,11 @@ UserInputService.InputBegan:Connect(function(input, processed)
 
 	if Controls.matches("Dash", input) then
 		startDash()
+	elseif Controls.matches("Kick", input) then
+		if not Weapon.isSheathed() and os.clock() - lastKick >= Config.KickCooldown then
+			lastKick = os.clock()
+			Remotes.Kick:FireServer()
+		end
 	elseif Controls.matches("Sheathe", input) then
 		if Weapon.toggleSheathe() and guardHeld then
 			setGuard(false) -- sheathing drops the guard
@@ -756,6 +771,7 @@ Weapon.start(function()
 	return (menu ~= nil and menu.isOpen()) or leaderboard.isOpen()
 end)
 HealthBars.start()
+require(script.Parent.RealTimeLighting).start()
 LockedCamera.start(function()
 	return facingTarget ~= nil -- the duel intro moves the camera itself
 end, Weapon.getLook, Weapon.isDefaultMode)

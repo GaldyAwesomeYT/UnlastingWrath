@@ -18,7 +18,7 @@ local HALF = Config.WeaponLength / 2
 -- blade slides into it. The katana is scaled so its tip lands on the blade's tip.
 local HAND_BACK = 0.4 -- how far behind the tsuba (guard) the hand holds; the blade's base sits this far behind it
 local SAYA_WIDEN = 1 -- scale of the saya's cross-section (the blade is faded out while sheathed instead of hidden by a fat saya)
-local FLIP =CFrame.Angles(0, math.pi, 0) -- the models point their tip toward +Z; the blade's tip is -Z
+local FLIP = CFrame.Angles(0, math.pi, 0) -- the models point their tip toward +Z; the blade's tip is -Z
 
 local function zMax(part)
 	local cf, s = part.CFrame, part.Size

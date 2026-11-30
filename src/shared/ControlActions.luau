@@ -12,6 +12,7 @@ ControlActions.list = {
 	{ id = "Sheathe", label = "Sheathe / draw", default = "Key:" .. Config.SheatheKey },
 	{ id = "LockOn", label = "Lock on", default = "Key:" .. Config.LockOnKey },
 	{ id = "Dash", label = "Dash", default = "Key:" .. Config.DashKey },
+	{ id = "Kick", label = "Kick", default = "Key:" .. Config.KickKey },
 	{ id = "Look", label = "Look around (hold)", default = "Mouse:" .. Config.LookButton },
 	{ id = "QuickDraw", label = "Quick draw (hold)", default = "Mouse:" .. Config.QuickDrawButton },
 	{ id = "FreeCursor", label = "Free cursor (hold)", default = "Key:" .. Config.FreeCursorKey },
