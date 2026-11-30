@@ -491,7 +491,7 @@ Remotes.Kick.OnServerEvent:Connect(function(player)
 				if now < getState(target).dashUntil then
 					notify(target, "Dodged")
 				else
-					local push = flat.Unit * Config.KickKnockback + Vector3.new(0, Config.KickLift, 0)
+					local push = flat.Unit * Config.KickKnockback
 					Remotes.Knockback:FireClient(other, push)
 					lastHits[target] = { player = player, time = now } -- credit, if they end up out of the ring
 					notify(target, "Kicked")

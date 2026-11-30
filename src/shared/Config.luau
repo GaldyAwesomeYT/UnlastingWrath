@@ -131,7 +131,7 @@ local Config = {
 	KickAngle = 60,               -- degrees either side of straight ahead that count as "in front"
 	KickCooldown = 1.5,           -- seconds between kicks
 	KickKnockback = 55,           -- studs/second of push on the victim, horizontal
-	KickLift = 12,                -- studs/second of upward push, so the victim isn't dragged by friction
+	KickPushTime = 0.25,          -- seconds the push is held (it travels about KickKnockback x this, ~14 studs); a plain velocity is eaten by ground friction
 
 	-- Ring-out (sumo rules): leaving the dohyo scores a point for the opponent. No health is lost.
 	RingOutEnabled = true,

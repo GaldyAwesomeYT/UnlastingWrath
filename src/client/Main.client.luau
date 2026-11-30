@@ -698,11 +698,26 @@ end)
 -- Holding Left Alt frees the cursor and locks gameplay input (no dash, no guard) until it's released.
 local lastKick = -math.huge -- time of this player's last kick (the server enforces the real cooldown)
 -- Being kicked: the server sends a push, applied here because this client owns its character's physics.
+-- A plain velocity is eaten by ground friction (about 2 studs), so a LinearVelocity holds it for
+-- Config.KickPushTime and the humanoid is put in freefall so its walking controller doesn't fight it.
 Remotes.Knockback.OnClientEvent:Connect(function(push)
-	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	if root and typeof(push) == "Vector3" and push.Magnitude < 200 then
-		root.AssemblyLinearVelocity = push
-	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not (root and humanoid and typeof(push) == "Vector3" and push.Magnitude < 200) then return end
+	local attachment = Instance.new("Attachment")
+	attachment.Parent = root
+	local velocity = Instance.new("LinearVelocity")
+	velocity.Attachment0 = attachment
+	velocity.RelativeTo = Enum.ActuatorRelativeTo.World
+	velocity.MaxForce = math.huge
+	velocity.VectorVelocity = Vector3.new(push.X, 0, push.Z)
+	velocity.Parent = root
+	humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
+	task.delay(Config.KickPushTime, function()
+		velocity:Destroy()
+		attachment:Destroy()
+	end)
 end)
 
 local guardHeld = false
