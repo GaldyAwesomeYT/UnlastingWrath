@@ -151,7 +151,7 @@ local Config = {
 
 -- Dismemberment (a killing blow cuts off the limb it hit; blood is flat red squares made on the server, see DismemberService.luau)
 Config.DismemberEnabled = true
-Config.DismemberHitChance = 0.25    -- chance a non-killing hit that lands on a limb (or the neck) cuts it off; a killing blow always does
+Config.DismemberHitChance = 0.13   -- chance a non-killing hit that lands on a limb (or the neck) cuts it off; a killing blow always does
 Config.LimbScanInterval = 0.25      -- seconds between checks of a character for missing pieces
 Config.OneLegSpeedMultiplier = 0.5  -- walk speed with one leg gone
 Config.NoLegsSpeedMultiplier = 0.25 -- walk speed with both legs gone
