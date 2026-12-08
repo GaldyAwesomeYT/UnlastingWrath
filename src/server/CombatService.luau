@@ -44,7 +44,12 @@ local function getState(character)
 			lastClash = -math.huge, -- time of this character's last player-vs-player clash
 			weakened = false,    -- the bar filled: slowed, slower blade, less damage until weakenedUntil
 			weakenedUntil = 0,
-			baseWalkSpeed = 16,  -- walk speed to restore when weakened ends
+			baseWalkSpeed = 16,  -- the character's normal walk speed (read once, see refreshWalkSpeed)
+			baseSet = false,
+			legMultiplier = 1,   -- walk speed multiplier from missing legs (see updateLimbs)
+			armsMissing = 0,     -- how many arms are cut off: 1 restricts the blade, 2 makes it useless
+			nextLimbScan = 0,
+			born = os.clock(),   -- when this character was first seen (missing parts are only checked a moment later)
 			clashPublished = 0,  -- last bar value sent to clients (the ClashBar attribute)
 			clashPublishedAt = 0,
 			quickDrawUntil = -math.huge, -- hits before this time get Config.QuickDrawBonus (a draw slash)
@@ -88,16 +93,24 @@ local function setBladeResponsiveness(character, value)
 	WeaponService.setResponsiveness(character, value)
 end
 
+-- The one place walk speed is set: normal speed x missing legs x weakened. The client restores the speed from the
+-- "WalkSpeedTarget" attribute after a free-cursor lock (Weapon.luau), so the slowdowns survive it.
+local function refreshWalkSpeed(character, s)
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid then return end
+	if not s.baseSet then
+		s.baseSet = true
+		s.baseWalkSpeed = humanoid.WalkSpeed
+	end
+	local target = s.baseWalkSpeed * s.legMultiplier * (s.weakened and Config.WeakenedSpeedMultiplier or 1)
+	humanoid.WalkSpeed = target
+	character:SetAttribute("WalkSpeedTarget", target)
+end
+
 local function startWeakened(character, s, now)
 	s.weakened = true
 	s.weakenedUntil = now + Config.WeakenedDuration
-	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	if humanoid then
-		s.baseWalkSpeed = humanoid.WalkSpeed
-		humanoid.WalkSpeed = s.baseWalkSpeed * Config.WeakenedSpeedMultiplier
-	end
-	-- The client restores this speed after a free-cursor lock (Weapon.luau), so the slowdown survives it.
-	character:SetAttribute("WalkSpeedTarget", s.baseWalkSpeed * Config.WeakenedSpeedMultiplier)
+	refreshWalkSpeed(character, s)
 	setBladeResponsiveness(character, Config.WeaponResponsiveness * Config.WeakenedBladeResponsiveness)
 	character:SetAttribute("Weakened", true)
 	publishClash(character, s, 1, true)
@@ -107,14 +120,45 @@ end
 local function endWeakened(character, s)
 	s.weakened = false
 	s.clash = 0
-	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	if humanoid then
-		humanoid.WalkSpeed = s.baseWalkSpeed
-	end
-	character:SetAttribute("WalkSpeedTarget", s.baseWalkSpeed)
+	refreshWalkSpeed(character, s)
 	setBladeResponsiveness(character, Config.WeaponResponsiveness)
 	character:SetAttribute("Weakened", false)
 	publishClash(character, s, 0, true)
+end
+
+-- Checks the character for missing pieces (cut off, or absent from a player's model) a few times a second and
+-- applies what that means:
+--   * no head (the neck): the character dies
+--   * a leg gone: slower walking (Config.OneLegSpeedMultiplier); both gone: Config.NoLegsSpeedMultiplier
+--   * an arm gone: the blade is restricted (WeaponService.setArmsMissing); both arms gone: it can't hit or clash
+local function updateLimbs(character, s, now)
+	if now < s.nextLimbScan then return end
+	s.nextLimbScan = now + Config.LimbScanInterval
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then return end
+
+	-- A part that is simply absent only counts for players, and only once the character has been around a moment
+	-- (it is still being assembled at spawn). Dummies are built their own way, so only cuts count for them.
+	local checkAbsent = Players:GetPlayerFromCharacter(character) ~= nil and now - s.born > 2
+	local missing = DismemberService.getMissing(character, checkAbsent)
+
+	if missing.Head then
+		humanoid.Health = 0
+		return
+	end
+
+	local legs = (missing.LeftLeg and 1 or 0) + (missing.RightLeg and 1 or 0)
+	local multiplier = legs == 0 and 1 or (legs == 1 and Config.OneLegSpeedMultiplier or Config.NoLegsSpeedMultiplier)
+	if multiplier ~= s.legMultiplier then
+		s.legMultiplier = multiplier
+		refreshWalkSpeed(character, s)
+	end
+
+	local arms = (missing.LeftArm and 1 or 0) + (missing.RightArm and 1 or 0)
+	if arms ~= s.armsMissing then
+		s.armsMissing = arms
+		WeaponService.setArmsMissing(character, arms)
+	end
 end
 
 -- A player-vs-player clash: fills the bar. A full bar weakens the player. The bar doesn't fill while weakened.
@@ -281,10 +325,16 @@ local function resolveHit(attacker, target, multiplier, struckPart, hitPoint)
 		notify(target, "Blocked")
 	end
 	local targetHumanoid = target:FindFirstChildOfClass("Humanoid")
-	-- A killing blow cuts the part it struck at the exact spot it touched. This runs before the damage because
-	-- a dying character's joints break, and the cut needs them.
-	if targetHumanoid.Health - damage <= 0 and struckPart and hitPoint and attacker:FindFirstChild("HumanoidRootPart") then
-		DismemberService.sever(target, struckPart, hitPoint, attacker.HumanoidRootPart.Position)
+	-- A killing blow always cuts the part it struck, at the exact spot it touched; any other hit has a
+	-- Config.DismemberHitChance chance to. This runs before the damage because a dying character's joints break,
+	-- and the cut needs them. Losing the head (the neck) kills at once.
+	local lethal = targetHumanoid.Health - damage <= 0
+	if struckPart and hitPoint and attacker:FindFirstChild("HumanoidRootPart")
+		and (lethal or math.random() < Config.DismemberHitChance) then
+		local cut = DismemberService.sever(target, struckPart, hitPoint, attacker.HumanoidRootPart.Position)
+		if cut == "Head" then
+			damage = math.max(damage, targetHumanoid.Health)
+		end
 	end
 	targetHumanoid:TakeDamage(damage)
 	if attackerPlayer then
@@ -325,10 +375,12 @@ local function checkSwings(dt)
 		local character = attackerPlayer.Character
 		if character then
 			updateClashBar(character, getState(character), now, dt)
+			updateLimbs(character, getState(character), now)
 			table.insert(characters, character)
 		end
 	end
 	for model in pairs(dummies) do
+		updateLimbs(model, getState(model), now)
 		table.insert(characters, model)
 	end
 
@@ -367,7 +419,8 @@ local function checkSwings(dt)
 	-- Pass 2: hits (blade touches a living target) and clashes (two blades touch).
 	for _, character in ipairs(swinging) do
 		local s = getState(character)
-		if not (RoundState.paused or s.sheathed or now < s.stunnedUntil) and s.canHit then
+		-- (with both arms cut off the blade can't hurt anyone)
+		if not (RoundState.paused or s.sheathed or now < s.stunnedUntil) and s.canHit and s.armsMissing < 2 then
 			-- A blade held still against someone doesn't hurt them; it has to be swung.
 			if s.speed >= Config.HitMinSpeed then
 				for _, target in ipairs(allFighters(character)) do
@@ -401,7 +454,8 @@ local function checkSwings(dt)
 				fastEnough = sa.speed >= Config.ClashMinSpeed and sb.speed >= Config.ClashMinSpeed
 			end
 			if not (aDummy and bDummy) and fastEnough
-				and not (RoundState.paused or sa.sheathed or sb.sheathed or now < sa.stunnedUntil or now < sb.stunnedUntil) and canFight(a, b)
+				and not (RoundState.paused or sa.sheathed or sb.sheathed or now < sa.stunnedUntil or now < sb.stunnedUntil
+					or sa.armsMissing >= 2 or sb.armsMissing >= 2) and canFight(a, b)
 				and (not sa.clashAt[b] or now - sa.clashAt[b] >= Config.ClashCooldown)
 				and segmentSegmentDistance(sa.seg.base, sa.seg.tip, sb.seg.base, sb.seg.tip) <= Config.ClashRadius then
 				sa.clashAt[b] = now

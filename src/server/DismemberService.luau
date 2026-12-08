@@ -236,7 +236,7 @@ local function bleed(character, cutPosition)
 end
 
 -- Cuts the struck part of `character` at `point` (where the blade touched). `fromPosition` is where the blow
--- came from. Does nothing for torso hits, or a head hit above the neck.
+-- came from. Does nothing for torso hits, or a head hit above the neck. Returns the name of the part cut off, or nil.
 function DismemberService.sever(character, struck, point, fromPosition)
 	if not Config.DismemberEnabled or not struck or struck.Transparency >= 1 then return end
 	local cutAt
@@ -246,8 +246,25 @@ function DismemberService.sever(character, struck, point, fromPosition)
 		cutAt = cutLimb(character, struck, point, fromPosition)
 	end
 	if cutAt then
+		-- Remember what is gone, so the missing-parts check (getMissing) sees it: "SeveredRightArm" etc.
+		character:SetAttribute("Severed" .. string.gsub(struck.Name, " ", ""), true)
 		task.spawn(bleed, character, cutAt)
+		return struck.Name
 	end
+	return nil
+end
+
+-- The five parts that matter, by name (R6). A part is missing when a cut took it, or (checkAbsent) when the model
+-- simply has no part with that name, e.g. a rig built without a leg. Returns { Head, LeftArm, RightArm, LeftLeg, RightLeg } booleans.
+local LIMB_NAMES = { "Head", "Left Arm", "Right Arm", "Left Leg", "Right Leg" }
+function DismemberService.getMissing(character, checkAbsent)
+	local missing = {}
+	for _, name in ipairs(LIMB_NAMES) do
+		local key = string.gsub(name, " ", "")
+		missing[key] = character:GetAttribute("Severed" .. key) == true
+			or (checkAbsent == true and character:FindFirstChild(name) == nil)
+	end
+	return missing
 end
 
 -- Puts every cut-off part back (a dummy that revives keeps its character; respawned players get a new one).
@@ -265,6 +282,9 @@ function DismemberService.restore(character)
 	if stumps then
 		for _, stump in ipairs(stumps) do stump:Destroy() end
 		stumpsByCharacter[character] = nil
+	end
+	for _, name in ipairs({ "Head", "LeftArm", "RightArm", "LeftLeg", "RightLeg" }) do
+		character:SetAttribute("Severed" .. name, nil)
 	end
 end
 

@@ -40,7 +40,8 @@ local function getState(character)
 			sheatheBlend = 0,         -- 0 = blade ready, 1 = on the hip
 			slash = nil,              -- { direction, t } while a quick-draw slash plays
 			responsiveness = Config.WeaponResponsiveness,
-			frame = nil,              -- the blade's smoothed frame, in the root's space
+			armsMissing = 0,          -- arms cut off: restricts how far and how fast the blade moves
+			frame = nil,             -- the blade's smoothed frame, in the root's space
 			animateInit = false,
 			animationActive = false,  -- true while the default animation runs (blade fully sheathed)
 			walkPhase = 0,
@@ -210,7 +211,9 @@ local function bladeTarget(character, s)
 	if not shoulderOf(character, "Right") then return nil end
 	local look = -Vector3.zAxis
 	local pivot = Config.WeaponGripTarget
-	local n = s.aim
+	-- A missing arm shrinks the cursor's reach (one arm: Config.OneArmAimScale of it; none: Config.NoArmsAimScale),
+	-- so the blade can't be swung as wide.
+	local n = s.aim * (s.armsMissing == 0 and 1 or (s.armsMissing == 1 and Config.OneArmAimScale or Config.NoArmsAimScale))
 	local cursorGrip = pivot + Vector3.xAxis * (n.X * Config.GripMotion) - Vector3.yAxis * (n.Y * Config.GripMotion)
 	local grip = cursorGrip:Lerp(pivot, s.guardBlend)
 
@@ -425,7 +428,9 @@ local function update(character, s, dt)
 	if defaultMode or not s.frame then
 		s.frame = target
 	else
-		s.frame = s.frame:Lerp(target, 1 - math.exp(-s.responsiveness * dt))
+		-- A missing arm also makes the blade slower to move.
+		local armFactor = s.armsMissing == 0 and 1 or (s.armsMissing == 1 and Config.OneArmResponsiveness or Config.NoArmsResponsiveness)
+		s.frame = s.frame:Lerp(target, 1 - math.exp(-s.responsiveness * armFactor * dt))
 	end
 	setWeld(bladeWeld, s.frame)
 
@@ -524,6 +529,11 @@ end
 -- How fast the blade follows its target (lowered while weakened).
 function WeaponService.setResponsiveness(character, value)
 	getState(character).responsiveness = value
+end
+
+-- How many arms are cut off (0, 1 or 2); set by CombatService after it checks the character for missing pieces.
+function WeaponService.setArmsMissing(character, count)
+	getState(character).armsMissing = count
 end
 
 function WeaponService.start()

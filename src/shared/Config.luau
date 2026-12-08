@@ -151,6 +151,14 @@ local Config = {
 
 -- Dismemberment (a killing blow cuts off the limb it hit; blood is flat red squares made on the server, see DismemberService.luau)
 Config.DismemberEnabled = true
+Config.DismemberHitChance = 0.25    -- chance a non-killing hit that lands on a limb (or the neck) cuts it off; a killing blow always does
+Config.LimbScanInterval = 0.25      -- seconds between checks of a character for missing pieces
+Config.OneLegSpeedMultiplier = 0.5  -- walk speed with one leg gone
+Config.NoLegsSpeedMultiplier = 0.25 -- walk speed with both legs gone
+Config.OneArmAimScale = 0.5         -- fraction of the cursor's reach the blade gets with one arm gone
+Config.NoArmsAimScale = 0           -- ...with both arms gone (the blade stays put, and can't hit or clash)
+Config.OneArmResponsiveness = 0.5   -- multiplier on how fast the blade moves with one arm gone
+Config.NoArmsResponsiveness = 0.25  -- ...with both arms gone
 Config.DismemberNeckFraction = 0.4  -- the head only comes off when hit in the lower 40% of it (chin to neck); higher is a plain kill
 Config.DismemberMinPiece = 0.15     -- a limb cut never leaves less than this fraction of its length on either side of the cut
 Config.DismemberImpulse = 40       -- studs/second the cut limb flies away from the blow
