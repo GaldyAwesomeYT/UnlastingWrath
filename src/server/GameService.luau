@@ -9,6 +9,7 @@ local RoundState = require(script.Parent.RoundState)
 local CombatService = require(script.Parent.CombatService)
 local TrainingService = require(script.Parent.TrainingService)
 local LeaderboardService = require(script.Parent.LeaderboardService)
+local DismemberService = require(script.Parent.DismemberService)
 
 local GameService = {}
 
@@ -132,6 +133,7 @@ local function resetAfterKill(message)
 		end
 		if player.Character then
 			CombatService.clearClash(player.Character) -- empty the Max-Clash bar and end any weakened state
+			DismemberService.restore(player.Character) -- cut-off limbs grow back, so a round winner isn't crippled for the next round
 		end
 	end
 	RoundState.paused = false
