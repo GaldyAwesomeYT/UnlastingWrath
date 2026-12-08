@@ -55,7 +55,7 @@ function KillCam.start()
 	player:GetAttributeChangedSignal("KilledBy"):Connect(function()
 		local value = player:GetAttribute("KilledBy")
 		if type(value) ~= "string" then return end
-		local id = tonumber(string.match(value, "^(%d+)|"))
+		local id = tonumber(string.match(value, "^(-?%d+)|"))
 		local killer = id and Players:GetPlayerByUserId(id)
 		if killer and killer ~= player then
 			run(killer)
