@@ -1,5 +1,5 @@
 -- Server-authoritative combat: blade hits, clashes (parries), guard, stuns, and dummy AI.
--- The client drives each player's blade (Weapon.luau); the server drives each dummy's sword. Every heartbeat
+-- The server drives each player's blade from the aim the client sends (WeaponService.luau) and each dummy's sword. Every heartbeat
 -- the server reads every replicated blade and resolves:
 --   * hits: a moving blade (tip speed at least Config.HitMinSpeed) touches a body part of another living character
 --   * clashes: two blades touch. A player's blade clashing with a dummy's sword is a parry: the dummy is stunned.
@@ -17,6 +17,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local RoundState = require(script.Parent.RoundState)
 local BladeService = require(script.Parent.BladeService)
 local DismemberService = require(script.Parent.DismemberService)
+local WeaponService = require(script.Parent.WeaponService)
 
 local CombatService = {}
 
@@ -82,14 +83,9 @@ local function publishClash(character, s, ratio, force)
 	end
 end
 
--- The blade's two constraints decide how fast it follows the mouse; lowering them slows the blade.
+-- How fast the blade follows the mouse; lowering it slows the blade (WeaponService smooths the blade with it).
 local function setBladeResponsiveness(character, value)
-	local blade = character:FindFirstChild("Blade")
-	if not blade then return end
-	local position = blade:FindFirstChild("BladePosition")
-	local orientation = blade:FindFirstChild("BladeOrientation")
-	if position then position.Responsiveness = value end
-	if orientation then orientation.Responsiveness = value end
+	WeaponService.setResponsiveness(character, value)
 end
 
 local function startWeakened(character, s, now)
@@ -430,16 +426,18 @@ Remotes.QuickDraw.OnServerEvent:Connect(function(player, direction)
 	if not s.sheathed or RoundState.paused or now < s.stunnedUntil then return end
 	s.sheathed = false
 	BladeService.setBladeHidden(character, false, true)
+	WeaponService.startSlash(character, direction) -- the server plays the slash arc
 	s.quickDrawUntil = now + Config.QuickDrawBonusTime
 end)
 
--- Guard button: the client reports whether it is held. While held, the blade sits in front of the body
--- (client) and damage is reduced (server).
+-- Guard button: the client reports whether it is held. While held, the server puts the blade in front of the
+-- body (WeaponService) and damage is reduced.
 Remotes.Block.OnServerEvent:Connect(function(player, held)
 	local character = player.Character
 	if not character then return end
 	local s = getState(character)
 	s.guarding = (held == true) and not s.sheathed
+	WeaponService.setGuard(character, s.guarding)
 end)
 
 -- Sheathe: the client reports whether the blade is on the hip. A sheathed blade can't hit, clash or
@@ -456,6 +454,7 @@ Remotes.Sheathe.OnServerEvent:Connect(function(player, sheathed)
 	if s.sheathed then
 		s.guarding = false
 	end
+	WeaponService.setSheathed(character, s.sheathed) -- the server plays the draw / sheathe animation
 end)
 
 -- Dash: the client moves its own character (see Main.client.luau). The server only checks

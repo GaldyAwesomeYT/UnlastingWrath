@@ -11,15 +11,16 @@ A Roblox PvP/PvE game built around a blade. Players swing it with the mouse, gua
 ## Layout
 - `default.project.json`: maps `src/server` → ServerScriptService/Server, `src/client` → StarterPlayerScripts/Client, `src/shared` → ReplicatedStorage/Shared, `src/replicatedfirst` → ReplicatedFirst (loading screen; restart `rojo serve` after changing this file).
 - `src/shared/Config.luau`: all tuning numbers. Change values here, not in logic.
-- `src/shared/Remotes.luau`: RemoteEvents (Feedback, Round, Scores, Dash, Ready, ReadyState, MatchStart, Block, Options, Sheathe, ScoresRequest, QuickDraw, Keybinds, Leaderboard, PracticeExit). Server creates them.
-- `src/server/BladeService.luau`: creates each player's blade and handle, and hands the blade's physics to that player's client.
+- `src/shared/Remotes.luau`: RemoteEvents (Feedback, Round, Scores, Dash, Ready, ReadyState, MatchStart, Block, Options, Sheathe, ScoresRequest, QuickDraw, Keybinds, Leaderboard, PracticeExit, Kick, Knockback, Aim). Server creates them.
+- `src/server/BladeService.luau`: creates each player's blade, handle and saya, each hanging on a Weld (`BladeWeld`, `SayaWeld`) to the HumanoidRootPart. It no longer uses Align constraints or client network ownership.
+- `src/server/WeaponService.luau`: ALL weapon animation is server-side. From the client's `Aim` cursor (-1..1) and the guard / sheathe / quick-draw intent (called by `CombatService`), it poses the blade (weld C0 in the root's space, smoothed by `Config.WeaponResponsiveness`, lowered while weakened), the saya, both arms (each on its own Weld, stretched to reach; Motor6Ds back on in default mode), the draw / sheathe sequence, the quick-draw slash arc, and toggles the Animate script. Every heartbeat.
 - `src/server/CombatService.luau`: server-authoritative blade hits (by body part), clashes (parries), guard, sheathe state, stuns, kill credit, the Max-Clash bar, and the dummy sword AI.
 - `src/server/TrainingService.luau`: training mode (you vs your own dummy).
 - `src/server/GameService.luau`: ready-up queue (needs `Config.MatchSize` players), lobby countdown, first to KillsToWin between the fighters, intermission, kill counts, post-kill reset countdown, and scores broadcast.
 - `src/server/RoundState.luau`: shared "active", "paused", and "fighters" state.
 - `src/server/Main.server.luau`: builds the floor and training dummy, starts services.
 - `src/client/Main.client.luau`: input, HUD (mode label, feedback, self health bar top-left, opponent health bars top-right, stun bar, dash cooldown bar, round status, parry flash, scoreboard, Ready button), body facing, dash, duel intro camera.
-- `src/client/Weapon.luau`: blade control and arm posing. A virtual cursor in an on-screen circle aims the blade, the arms are posed through the shoulder Motor6Ds (joint kept on the shoulder), plus guard, sheathe, and look-around.
+- `src/client/Weapon.luau`: blade INPUT only. A virtual cursor in an on-screen circle (sent to the server as `Aim`, ~30/s), guard and sheathe intent, quick-draw swing detection, look-around, edge turning, the free-cursor lock, and a local sheathe timer that only decides when "default mode" (normal camera) starts. It poses nothing; the server does (`WeaponService`).
 - `src/client/LockedCamera.luau`: shift-lock style camera fixed to the head, turning with the body's facing (plus look-around offsets). Sheathing or drawing the blade pans smoothly between it and Roblox's normal camera (`Config.CameraPanTime`).
 - `src/client/LockOn.luau`: lock-on target choice (the other fighter in a match, else the nearest training dummy) and the marker over it. `Main.client.luau` turns the body toward it.
 - `src/client/HealthBars.luau`: name and health bars over other players' and dummies' heads, hidden while the local player is a fighter in a duel (`HealthBars.setInMatch`). Culling: only the closest `Config.HealthBarMaxVisible` (10) on-screen characters within `Config.HealthBarMaxDistance` get a bar; refreshed every `Config.HealthBarRefreshTime`.
@@ -33,7 +34,7 @@ A Roblox PvP/PvE game built around a blade. Players swing it with the mouse, gua
 - `src/server/KeybindService.luau`: saves each player's bindings in a DataStore ("Keybinds") over the `Keybinds` remote, validating everything the client sends. Without DataStore access (Studio's API Services off) bindings last for the session only.
 
 ## Rules
-- Combat logic stays on the server. The client moves its own blade and sends intent (guard, sheathe, dash) and displays results. The server reads the replicated blade for hits and clashes.
+- Combat logic stays on the server. The client sends intent (cursor aim, guard, sheathe, quick draw, dash) and displays results. The server poses the blade, saya and arms (`WeaponService`) and reads its own blade for hits and clashes. Nothing about the weapon's animation is client-side, so the player's own blade lags by their ping.
 - Player-vs-player combat is only allowed between the two fighters while `RoundState.active` is true. The training dummy always works.
 - At round start the server freezes the fighters and pauses combat for the duel intro's total time (the `Config.Duel*` values). The camera is client-only and uses Roblox's built-in camera APIs.
 - Matches are 1v1 from a ready-up queue: a match starts only after `Config.MatchSize` players press Ready and stay ready through `Config.LobbyCountdown`. Everyone must press Ready again for the next match. Fighters spawn at x = ±12 on the arena's center line, facing each other (`startMatch` in `GameService`; assumes `MatchSize` = 2).

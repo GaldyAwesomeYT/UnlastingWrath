@@ -1,7 +1,6 @@
--- Creates each player's blade on the server. The server creates the blade and its two constraints,
--- then hands ownership to that player, so the player's client simulates it. The client moves the blade
--- by setting the targets on its AlignPosition and AlignOrientation (Weapon.luau). The server reads the
--- replicated blade for hits and clashes (CombatService).
+-- Creates each player's blade (and saya) on the server, each hanging on a Weld to the HumanoidRootPart.
+-- WeaponService moves them by setting the welds' C0 every heartbeat, and CombatService reads the blade
+-- for hits and clashes.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -51,7 +50,7 @@ end
 
 -- Fades the katana's blade (the parts named Blade_*) in as it comes out of the saya and out as it slides back
 -- in, so the blade never shows through the scabbard. Parts' Transparency replicates to everyone.
--- The timings are fractions of Config.SheatheTime { start, end }, matching the draw animation (Weapon.luau):
+-- The timings are fractions of Config.SheatheTime { start, end }, matching the draw animation (WeaponService.luau):
 -- the base half of the blade shows as it is pulled out overhead, the tip half as it clears the saya.
 -- Sheathing is the same run backwards.
 local FADE_DRAW = { Blade_Lower = { 0.4, 0.52 }, Blade_Upper = { 0.52, 0.65 } }
@@ -116,7 +115,7 @@ local function buildBlade(character, player)
 	local root = character:WaitForChild("HumanoidRootPart", 5)
 	if not root then return end
 
-	-- Start the blade at the rest grip point, pointing forward. The client takes over right away.
+	-- Start the blade at the rest grip point, pointing forward. WeaponService takes over right away.
 	local grip = root.CFrame * Config.WeaponGripTarget
 	local look = root.CFrame.LookVector
 	local center = grip + look * HALF
@@ -145,31 +144,14 @@ local function buildBlade(character, player)
 	weld.Part1 = handle
 	weld.Parent = blade
 
-	-- Both constraints work in OneAttachment mode: the target is a world position / CFrame that the
-	-- owning client sets every frame.
-	local attachment = Instance.new("Attachment")
-	attachment.Name = "BladeCenter"
-	attachment.Parent = blade
-
-	local position = Instance.new("AlignPosition")
-	position.Name = "BladePosition"
-	position.Mode = Enum.PositionAlignmentMode.OneAttachment
-	position.Attachment0 = attachment
-	position.Position = center
-	position.Responsiveness = Config.WeaponResponsiveness
-	position.MaxForce = 1e5
-	position.Parent = blade
-
-	local orientation = Instance.new("AlignOrientation")
-	orientation.Name = "BladeOrientation"
-	orientation.Mode = Enum.OrientationAlignmentMode.OneAttachment
-	orientation.Attachment0 = attachment
-	orientation.CFrame = blade.CFrame
-	orientation.Responsiveness = Config.WeaponResponsiveness
-	orientation.MaxTorque = 1e6
-	orientation.Parent = blade
-
-	blade:SetNetworkOwner(player)
+	-- The blade hangs on a Weld to the HumanoidRootPart. WeaponService sets the weld's C0 (the blade's frame in
+	-- the root's space) every heartbeat, so the blade moves with the body and never trails it.
+	local bladeWeld = Instance.new("Weld")
+	bladeWeld.Name = "BladeWeld"
+	bladeWeld.Part0 = root
+	bladeWeld.Part1 = blade
+	bladeWeld.C0 = root.CFrame:ToObjectSpace(blade.CFrame)
+	bladeWeld.Parent = blade
 
 	-- The katana and saya (see getLooks). The blade and grip become invisible hit parts.
 	if not getLooks().missing then
@@ -177,8 +159,8 @@ local function buildBlade(character, player)
 		handle.Transparency = 1
 		dress(looks.sword, looks.origin, blade.CFrame * CFrame.new(0, 0, HALF - HAND_BACK), blade, character, "Katana")
 
-		-- The saya hangs on a part of its own (like the blade, owned by the player's client), so the draw
-		-- animation can lift it off the hip (Weapon.luau). It starts on the hip, in the sheathed blade's pose.
+		-- The saya hangs on a part of its own, so the draw animation can lift it off the hip (WeaponService.luau).
+		-- It starts on the hip, in the sheathed blade's pose.
 		local sayaModel = Instance.new("Model")
 		local sayaBody = Instance.new("Part")
 		sayaBody.Name = "SayaBody"
@@ -191,30 +173,15 @@ local function buildBlade(character, player)
 		sayaBody.CFrame = root.CFrame * CFrame.lookAt(Config.SheathePosition, Config.SheathePosition + Config.SheatheDirection.Unit)
 		sayaBody.Parent = sayaModel
 
-		local sayaAttachment = Instance.new("Attachment")
-		sayaAttachment.Name = "SayaCenter"
-		sayaAttachment.Parent = sayaBody
-
-		local sayaPosition = Instance.new("AlignPosition")
-		sayaPosition.Name = "SayaPosition"
-		sayaPosition.Mode = Enum.PositionAlignmentMode.OneAttachment
-		sayaPosition.Attachment0 = sayaAttachment
-		sayaPosition.Position = sayaBody.Position
-		sayaPosition.Responsiveness = Config.WeaponResponsiveness
-		sayaPosition.MaxForce = 1e5
-		sayaPosition.Parent = sayaBody
-
-		local sayaOrientation = Instance.new("AlignOrientation")
-		sayaOrientation.Name = "SayaOrientation"
-		sayaOrientation.Mode = Enum.OrientationAlignmentMode.OneAttachment
-		sayaOrientation.Attachment0 = sayaAttachment
-		sayaOrientation.CFrame = sayaBody.CFrame
-		sayaOrientation.Responsiveness = Config.WeaponResponsiveness
-		sayaOrientation.MaxTorque = 1e6
-		sayaOrientation.Parent = sayaBody
+		-- Like the blade, the saya hangs on a Weld to the root that WeaponService moves (SayaWeld).
+		local sayaWeld = Instance.new("Weld")
+		sayaWeld.Name = "SayaWeld"
+		sayaWeld.Part0 = root
+		sayaWeld.Part1 = sayaBody
+		sayaWeld.C0 = root.CFrame:ToObjectSpace(sayaBody.CFrame)
+		sayaWeld.Parent = sayaBody
 
 		dress(looks.saya, looks.sayaOrigin, sayaBody.CFrame * CFrame.new(0, 0, HALF - HAND_BACK), sayaBody, character, "Saya", SAYA_WIDEN, sayaModel)
-		sayaBody:SetNetworkOwner(player)
 	end
 end
 
