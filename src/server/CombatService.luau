@@ -16,6 +16,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local RoundState = require(script.Parent.RoundState)
 local BladeService = require(script.Parent.BladeService)
+local DismemberService = require(script.Parent.DismemberService)
 
 local CombatService = {}
 
@@ -234,19 +235,20 @@ local BLADE_SAMPLES = 10 -- points checked along the blade; spacing stays under 
 -- part boxes, so the blade must reach the body; being near the character's center isn't enough.
 -- If several parts are touched, the one the blade reaches deepest wins.
 local function bladeHitPart(target, base, tip)
-	local best, bestDist = nil, Config.BladeThickness
+	local best, bestDist, bestPoint = nil, Config.BladeThickness, nil
 	for _, part in ipairs(target:GetChildren()) do
 		-- The target's own blade and handle are parts of the character, but they aren't its body.
 		if part:IsA("BasePart") and part.Name ~= "Blade" and part.Name ~= "Grip" then
 			for i = 0, BLADE_SAMPLES do
-				local d = distanceToPart(part, base:Lerp(tip, i / BLADE_SAMPLES))
+				local sample = base:Lerp(tip, i / BLADE_SAMPLES)
+				local d = distanceToPart(part, sample)
 				if d <= bestDist then
-					best, bestDist = part, d
+					best, bestDist, bestPoint = part, d, sample
 				end
 			end
 		end
 	end
-	return best
+	return best, bestPoint -- the part and the blade point that touched it (used to aim a dismemberment cut)
 end
 
 -- Whether two characters are allowed to fight each other right now: player-vs-player combat is
@@ -262,7 +264,7 @@ end
 
 -- Applies a hit from attacker to target. `multiplier` scales the damage (body region for controlled
 -- swings, 1 otherwise). Guarding reduces the damage.
-local function resolveHit(attacker, target, multiplier)
+local function resolveHit(attacker, target, multiplier, struckPart, hitPoint)
 	local now = os.clock()
 	if not canFight(attacker, target) then return end
 
@@ -282,7 +284,13 @@ local function resolveHit(attacker, target, multiplier)
 		damage = damage * (1 - Config.BlockReduction)
 		notify(target, "Blocked")
 	end
-	target:FindFirstChildOfClass("Humanoid"):TakeDamage(damage)
+	local targetHumanoid = target:FindFirstChildOfClass("Humanoid")
+	-- A killing blow cuts the part it struck at the exact spot it touched. This runs before the damage because
+	-- a dying character's joints break, and the cut needs them.
+	if targetHumanoid.Health - damage <= 0 and struckPart and hitPoint and attacker:FindFirstChild("HumanoidRootPart") then
+		DismemberService.sever(target, struckPart, hitPoint, attacker.HumanoidRootPart.Position)
+	end
+	targetHumanoid:TakeDamage(damage)
 	if attackerPlayer then
 		lastHits[target] = { player = attackerPlayer, time = now }
 	end
@@ -371,11 +379,11 @@ local function checkSwings(dt)
 					-- A dummy's sword only hurts players, never other dummies.
 					local targetOk = not dummies[character] or Players:GetPlayerFromCharacter(target) ~= nil
 					if targetOk and (not last or now - last >= Config.HitCooldown) then
-						local part = bladeHitPart(target, s.seg.base, s.seg.tip)
+						local part, hitPoint = bladeHitPart(target, s.seg.base, s.seg.tip)
 						if part then
 							s.hitAt[target] = now
 							local bonus = now < s.quickDrawUntil and Config.QuickDrawBonus or 1
-							resolveHit(character, target, regionMultiplier(part) * bonus)
+							resolveHit(character, target, regionMultiplier(part) * bonus, part, hitPoint)
 						end
 					end
 				end
@@ -564,6 +572,7 @@ local function updateDummy(d, now)
 		d.phase = "rest"
 		s.canHit = false
 		if now - d.deadAt >= Config.DummyReviveTime then
+			DismemberService.restore(model) -- cut-off limbs grow back
 			humanoid.Health = humanoid.MaxHealth
 			d.deadAt = nil
 			d.nextAttack = now + stats.attackInterval

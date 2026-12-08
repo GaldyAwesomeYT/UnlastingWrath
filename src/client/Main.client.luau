@@ -787,6 +787,7 @@ Weapon.start(function()
 end)
 HealthBars.start()
 require(script.Parent.RealTimeLighting).start()
+require(script.Parent.Blood).start()
 LockedCamera.start(function()
 	return facingTarget ~= nil -- the duel intro moves the camera itself
 end, Weapon.getLook, Weapon.isDefaultMode)
