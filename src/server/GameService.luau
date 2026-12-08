@@ -252,7 +252,11 @@ local function setReady(player, wantReady)
 		if matchBusy then
 			for i, queued in ipairs(queuedPlayers()) do
 				if queued == player then
-					Remotes.Notice:FireClient(player, "A duel is running - you are #" .. i .. " in line for the next one")
+					-- During the countdown the two about to fight are still in the queue (the running match removes them).
+					if not RoundState.active and not forced then i -= Config.MatchSize end
+					if i >= 1 then
+						Remotes.Notice:FireClient(player, "A duel is running - you are #" .. i .. " in line for the next one")
+					end
 				end
 			end
 		end
