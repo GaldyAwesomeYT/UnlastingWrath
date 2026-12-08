@@ -13,7 +13,8 @@ local DismemberService = require(script.Parent.DismemberService)
 local GameService = {}
 
 local kills = {} -- [Player] = kills this match
-local ready = {} -- [Player] = true while queued
+local ready = {} -- [Player] = their place number in the Matchmake queue (lower = pressed earlier); nil when not queued
+local queueSeq = 0
 local forced = nil -- { playerA, playerB }: a duel agreed outside the queue (a mutual bow); it is picked before anyone queued
 local MATCH_PAIR = 2 -- a rematch is offered between the two fighters
 local lastPair = nil -- the two players of the match that just ended (a rematch can be offered between them)
@@ -46,10 +47,22 @@ local function broadcastScores()
 	Remotes.Scores:FireAllClients(scoreList())
 end
 
--- Players who are ready and still in the server, in join order. Someone practicing never counts.
-local function readyPlayers()
+-- The players queued with the Matchmake button, in the order they pressed it. Someone practicing never counts.
+local function queuedPlayers()
 	local list = {}
+	for _, player in ipairs(Players:GetPlayers()) do
+		if ready[player] and not player:GetAttribute("Practicing") then
+			table.insert(list, player)
+		end
+	end
+	table.sort(list, function(a, b) return ready[a] < ready[b] end)
+	return list
+end
+
+-- Who the next match is made from: the agreed pair if there is one (see `forced`), else the queue, first come first served.
+local function readyPlayers()
 	if forced then
+		local list = {}
 		for _, player in ipairs(forced) do
 			if player.Parent == Players and not player:GetAttribute("Practicing") then
 				table.insert(list, player)
@@ -57,12 +70,7 @@ local function readyPlayers()
 		end
 		return list
 	end
-	for _, player in ipairs(Players:GetPlayers()) do
-		if ready[player] and not player:GetAttribute("Practicing") then
-			table.insert(list, player)
-		end
-	end
-	return list
+	return queuedPlayers()
 end
 
 local function readyCount()
@@ -227,13 +235,28 @@ local function bindPlayer(player)
 	end
 end
 
--- Ready button: toggles a player's queue status. Ignored while a match is running or while practicing.
+-- Matchmake button: joins or leaves the queue (your place is kept while you stay queued). Players who are not in the
+-- running match can queue at any time, so the next match is waiting for them; the fighters and practicing players can't.
 local function setReady(player, wantReady)
-	if RoundState.active or player:GetAttribute("Practicing") then
+	if player:GetAttribute("Practicing") or (RoundState.active and RoundState.fighters[player]) then
 		Remotes.ReadyState:FireClient(player, false)
 		return
 	end
-	ready[player] = wantReady and true or nil
+	if not wantReady then
+		ready[player] = nil
+		return
+	end
+	if not ready[player] then
+		queueSeq += 1
+		ready[player] = queueSeq
+		if matchBusy then
+			for i, queued in ipairs(queuedPlayers()) do
+				if queued == player then
+					Remotes.Notice:FireClient(player, "A duel is running - you are #" .. i .. " in line for the next one")
+				end
+			end
+		end
+	end
 end
 
 local function onPlayerRemoving(player)
@@ -340,10 +363,13 @@ local function startMatch()
 		RoundState.fighters[player] = true
 	end
 
-	-- Everyone must press Ready again for the next match.
-	ready = {}
-	for _, player in ipairs(Players:GetPlayers()) do
+	-- The fighters leave the queue. Anyone else who was queued stays in it (in the same order) for the next match.
+	for _, player in ipairs(fighters) do
+		ready[player] = nil
 		Remotes.ReadyState:FireClient(player, false)
+	end
+	for place, player in ipairs(queuedPlayers()) do
+		Remotes.Notice:FireClient(player, "A duel is starting - you are #" .. place .. " in line for the next one")
 	end
 
 	kills = {}
@@ -441,15 +467,15 @@ local function runLoop()
 	end
 end
 
--- The players currently queued with the Matchmake button, in join order (MatchmakingService looks for opponents for them).
+-- The players currently queued with the Matchmake button, in the order they queued (MatchmakingService looks for
+-- opponents for them).
 function GameService.getQueued()
-	local list = {}
-	for _, player in ipairs(Players:GetPlayers()) do
-		if ready[player] and not player:GetAttribute("Practicing") then
-			table.insert(list, player)
-		end
-	end
-	return list
+	return queuedPlayers()
+end
+
+-- Whether a match is about to start or running here (so queued players have to wait for it).
+function GameService.matchRunning()
+	return RoundState.active or matchBusy
 end
 
 -- Takes a player out of the queue and resets their button.

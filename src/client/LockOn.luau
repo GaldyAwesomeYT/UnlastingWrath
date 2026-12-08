@@ -13,6 +13,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local LockOn = {}
 
@@ -38,6 +39,16 @@ arrow.TextColor3 = Color3.fromRGB(255, 70, 70)
 arrow.TextStrokeTransparency = 0.4
 arrow.Font = Enum.Font.GothamBold
 arrow.Parent = marker
+
+-- Tells the server whenever the Player we are locked on to changes (nil = none, or a dummy), so it can warn that player.
+local reported = nil
+local function report(targetCharacter)
+	local other = targetCharacter and Players:GetPlayerFromCharacter(targetCharacter) or nil
+	if other ~= reported then
+		reported = other
+		Remotes.LockTarget:FireServer(other)
+	end
+end
 
 local function isAlive(character)
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -120,6 +131,7 @@ function LockOn.update(myRoot, active)
 		target = nil
 		marker.Adornee = nil
 		marker.Parent = nil
+		report(nil)
 		return nil
 	end
 
@@ -129,8 +141,10 @@ function LockOn.update(myRoot, active)
 	if not target then
 		marker.Adornee = nil
 		marker.Parent = nil
+		report(nil)
 		return nil
 	end
+	report(target)
 
 	local targetRoot = target.HumanoidRootPart
 	if marker.Adornee ~= targetRoot then

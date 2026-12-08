@@ -179,6 +179,40 @@ local function buildExits()
 	end
 end
 
+-- Lock-on warnings. A client reports who it is locked on to (LockTarget); while both players are alive and in the
+-- arena, the target gets the player attribute "LockedOnBy" ("<userId>,<userId>,...") that the client's red arrow
+-- reads, and a toast the first time someone locks on.
+local lockedOn = {} -- [Player] = the Player they are locked on to
+local knownLockers = setmetatable({}, { __mode = "k" }) -- [target] = { [locker] = true }, to toast only new lockers
+
+local function updateWarnings()
+	local by = {} -- [target] = list of lockers
+	for locker, target in pairs(lockedOn) do
+		if locker.Parent == Players and target.Parent == Players and isAlive(locker.Character) and isAlive(target.Character)
+			and ArenaService.isInArena(locker) and ArenaService.isInArena(target) then
+			by[target] = by[target] or {}
+			table.insert(by[target], locker)
+		end
+	end
+	for _, player in ipairs(Players:GetPlayers()) do
+		local lockers = by[player] or {}
+		table.sort(lockers, function(a, b) return a.UserId < b.UserId end)
+		local ids, now, before = {}, {}, knownLockers[player] or {}
+		for _, locker in ipairs(lockers) do
+			table.insert(ids, tostring(locker.UserId))
+			now[locker] = true
+			if not before[locker] then
+				Remotes.Notice:FireClient(player, locker.DisplayName .. " locked on to you")
+			end
+		end
+		knownLockers[player] = now
+		local value = #ids > 0 and table.concat(ids, ",") or nil
+		if player:GetAttribute("LockedOnBy") ~= value then
+			player:SetAttribute("LockedOnBy", value)
+		end
+	end
+end
+
 -- Who is inside the arena right now (the "InArena" attribute).
 local function scan()
 	for _, player in ipairs(Players:GetPlayers()) do
@@ -195,6 +229,7 @@ local function scan()
 			end
 		end
 	end
+	updateWarnings()
 end
 
 local function onDeath(player, character)
@@ -277,8 +312,17 @@ function ArenaService.start()
 	buildPortal()
 	buildExits()
 	Remotes.Bow.OnServerEvent:Connect(onBow)
+	Remotes.LockTarget.OnServerEvent:Connect(function(player, target)
+		if target == nil then
+			lockedOn[player] = nil
+		elseif typeof(target) == "Instance" and target:IsA("Player") and target ~= player then
+			lockedOn[player] = target
+		end
+		updateWarnings()
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		offers[player] = nil
+		lockedOn[player] = nil
 	end)
 	for _, player in ipairs(Players:GetPlayers()) do
 		watch(player)

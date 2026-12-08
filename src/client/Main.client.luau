@@ -17,6 +17,7 @@ local HealthBars = require(script.Parent.HealthBars)
 local Practice = require(script.Parent.Practice)
 local KillCam = require(script.Parent.KillCam)
 local Notice = require(script.Parent.Notice)
+local LockWarning = require(script.Parent.LockWarning)
 local LimbStatus = require(script.Parent.LimbStatus)
 
 local player = Players.LocalPlayer
@@ -845,6 +846,7 @@ require(script.Parent.RealTimeLighting).start()
 LimbStatus.start()
 KillCam.start()
 Notice.start()
+LockWarning.start()
 LockedCamera.start(function()
 	return facingTarget ~= nil or KillCam.isActive() -- the duel intro and the kill-cam move the camera themselves
 end, Weapon.getLook, Weapon.isDefaultMode)

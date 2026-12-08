@@ -115,10 +115,25 @@ local function startRemoteDuel(player, item)
 	sendToDuelServer(player, code, data)
 end
 
--- One pass: write this server's queued players into the map, drop the ones who left, and (for a lone queued player)
--- look for someone in a server with a higher JobId.
-local function poll()
+-- The queued players who should look for an opponent in other servers. If two or more are queued here and no match is
+-- running, the first two are about to be matched locally and must not be offered to other servers (they could be
+-- teleported away from their own match); everyone behind them, or everyone while a match is running, can search.
+local function searchers()
 	local queued = GameService.getQueued()
+	if GameService.matchRunning() or #queued < Config.MatchSize then
+		return queued
+	end
+	local rest = {}
+	for i = Config.MatchSize + 1, #queued do
+		table.insert(rest, queued[i])
+	end
+	return rest
+end
+
+-- One pass: write the searching players into the map, drop the ones who left, and look for someone in a server with a
+-- higher JobId for the first of them.
+local function poll()
+	local queued = searchers()
 	local queuedIds = {}
 	for _, player in ipairs(queued) do
 		queuedIds[player.UserId] = true
@@ -144,7 +159,7 @@ local function poll()
 		end
 	end
 
-	if #queued ~= 1 then return end -- nobody queued, or two players here (GameService matches them locally)
+	if #queued == 0 then return end
 	local ok, items = pcall(function()
 		return queueMap:GetRangeAsync(Enum.SortDirection.Ascending, 20)
 	end)
@@ -167,8 +182,13 @@ local function onDuelMatch(message)
 	if type(m) ~= "table" or m.job ~= jobId then return end
 	if type(m.userId) ~= "number" or type(m.code) ~= "string" or type(m.data) ~= "table" then return end
 	local player = Players:GetPlayerByUserId(m.userId)
-	if player then
-		sendToDuelServer(player, m.code, m.data)
+	if not player then return end
+	-- Only if they are still looking for a match elsewhere: not if they have since been paired here or started a match.
+	for _, searching in ipairs(searchers()) do
+		if searching == player then
+			sendToDuelServer(player, m.code, m.data)
+			return
+		end
 	end
 end
 
