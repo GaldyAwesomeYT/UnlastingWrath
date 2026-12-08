@@ -16,6 +16,7 @@ local Leaderboard = require(script.Parent.Leaderboard)
 local HealthBars = require(script.Parent.HealthBars)
 local Practice = require(script.Parent.Practice)
 local KillCam = require(script.Parent.KillCam)
+local Notice = require(script.Parent.Notice)
 local LimbStatus = require(script.Parent.LimbStatus)
 
 local player = Players.LocalPlayer
@@ -412,7 +413,7 @@ local isReady = false
 local rematchOffer = false -- a match this player fought in just ended: the button reads REMATCH until the next match starts
 local function setReadyLocal(value)
 	isReady = value
-	readyButton.Text = isReady and "UNREADY" or (rematchOffer and "REMATCH" or "READY")
+	readyButton.Text = isReady and "CANCEL" or (rematchOffer and "REMATCH" or "MATCHMAKE")
 	readyButton.BackgroundColor3 = isReady and Color3.fromRGB(60, 160, 80) or Color3.fromRGB(60, 60, 60)
 end
 setReadyLocal(false)
@@ -707,6 +708,19 @@ end)
 -- Blade swings need no click: the blade follows the mouse (Weapon.luau). F guards; holding right mouse looks around.
 -- Holding Left Alt frees the cursor and locks gameplay input (no dash, no guard) until it's released.
 local lastKick = -math.huge -- time of this player's last kick (the server enforces the real cooldown)
+local lastBow = -math.huge
+
+-- Bow to the player you are locked on to (open arena only). If they bow back in time, the server starts a 1v1.
+local function bow()
+	if os.clock() - lastBow < Config.BowCooldown then return end
+	local other = LockOn.getTargetPlayer()
+	if not other then
+		Notice.show("Lock on to a player in the arena first (" .. Controls.label("LockOn") .. ")")
+		return
+	end
+	lastBow = os.clock()
+	Remotes.Bow:FireServer(other)
+end
 -- Being kicked: the server sends a push, applied here because this client owns its character's physics.
 -- A plain velocity is eaten by ground friction (about 2 studs), so a LinearVelocity holds it for
 -- Config.KickPushTime and the humanoid is put in freefall so its walking controller doesn't fight it.
@@ -770,6 +784,8 @@ UserInputService.InputBegan:Connect(function(input, processed)
 			lastKick = os.clock()
 			Remotes.Kick:FireServer()
 		end
+	elseif Controls.matches("Bow", input) then
+		bow()
 	elseif Controls.matches("Sheathe", input) then
 		if Weapon.toggleSheathe() and guardHeld then
 			setGuard(false) -- sheathing drops the guard
@@ -799,6 +815,7 @@ HealthBars.start()
 require(script.Parent.RealTimeLighting).start()
 LimbStatus.start()
 KillCam.start()
+Notice.start()
 LockedCamera.start(function()
 	return facingTarget ~= nil or KillCam.isActive() -- the duel intro and the kill-cam move the camera themselves
 end, Weapon.getLook, Weapon.isDefaultMode)

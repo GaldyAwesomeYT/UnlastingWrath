@@ -14,6 +14,9 @@ local GameService = {}
 
 local kills = {} -- [Player] = kills this match
 local ready = {} -- [Player] = true while queued
+local forced = nil -- { playerA, playerB }: a duel agreed outside the queue (a mutual bow); it is picked before anyone queued
+local matchEndHandler = nil -- optional function(finishedPlayers) that replaces the return to the lobby (see MatchmakingService)
+local matchBusy = false -- from the moment a match is about to start until it has ended (a new duel request has to wait)
 
 Players.RespawnTime = Config.RespawnTime
 
@@ -43,6 +46,14 @@ end
 -- Players who are ready and still in the server, in join order. Someone practicing never counts.
 local function readyPlayers()
 	local list = {}
+	if forced then
+		for _, player in ipairs(forced) do
+			if player.Parent == Players and not player:GetAttribute("Practicing") then
+				table.insert(list, player)
+			end
+		end
+		return list
+	end
 	for _, player in ipairs(Players:GetPlayers()) do
 		if ready[player] and not player:GetAttribute("Practicing") then
 			table.insert(list, player)
@@ -63,16 +74,16 @@ local function queueText()
 	end
 	local needed = Config.MatchSize - #names
 	if #names == 0 then
-		return "Lobby: press Ready to queue (" .. Config.MatchSize .. " players per match)"
+		return "Lobby: press Matchmake to find a duel (" .. Config.MatchSize .. " players per match)"
 	end
-	return "Ready: " .. table.concat(names, ", ") .. " - need " .. needed .. " more"
+	return "Matchmaking: " .. table.concat(names, ", ") .. " - searching for " .. needed .. " more"
 end
 
--- The first MatchSize ready players, in join order.
+-- The first MatchSize ready players, in join order (or the agreed pair, see `forced`).
 local function pickFighters()
 	local picked = {}
-	for _, player in ipairs(Players:GetPlayers()) do
-		if ready[player] and not player:GetAttribute("Practicing") and #picked < Config.MatchSize then
+	for _, player in ipairs(readyPlayers()) do
+		if #picked < Config.MatchSize then
 			table.insert(picked, player)
 		end
 	end
@@ -263,6 +274,7 @@ end
 
 local function startMatch()
 	local fighters = pickFighters()
+	forced = nil
 	RoundState.fighters = {}
 	for _, player in ipairs(fighters) do
 		RoundState.fighters[player] = true
@@ -327,8 +339,11 @@ end
 local function runLoop()
 	while true do
 		waitForQueue()
+		matchBusy = true
 		if not lobbyCountdown() then
-			broadcast("Countdown cancelled - waiting for players to ready up")
+			forced = nil
+			matchBusy = false
+			broadcast("Countdown cancelled - waiting for players to matchmake")
 			continue
 		end
 
@@ -340,13 +355,54 @@ local function runLoop()
 		-- Send the fighters back to the lobby (a respawn lands on the lobby's SpawnLocation).
 		local finished = matchFighters
 		task.wait(Config.DuelEndReturnDelay)
-		for _, player in ipairs(finished) do
-			if player.Parent then
-				task.spawn(function() player:LoadCharacter() end)
+		if matchEndHandler then
+			matchEndHandler(finished) -- a duel server sends the fighters back to the normal place instead
+		else
+			for _, player in ipairs(finished) do
+				if player.Parent then
+					task.spawn(function() player:LoadCharacter() end)
+				end
 			end
 		end
 		task.wait(Config.IntermissionTime)
+		matchBusy = false
 	end
+end
+
+-- The players currently queued with the Matchmake button, in join order (MatchmakingService looks for opponents for them).
+function GameService.getQueued()
+	local list = {}
+	for _, player in ipairs(Players:GetPlayers()) do
+		if ready[player] and not player:GetAttribute("Practicing") then
+			table.insert(list, player)
+		end
+	end
+	return list
+end
+
+-- Takes a player out of the queue and resets their button.
+function GameService.unqueue(player)
+	ready[player] = nil
+	Remotes.ReadyState:FireClient(player, false)
+end
+
+-- Replaces what happens to the fighters after a match ends (default: respawn in the lobby).
+function GameService.setMatchEndHandler(handler)
+	matchEndHandler = handler
+end
+
+-- Asks for a 1v1 between two players outside the Matchmake queue (a mutual bow in the open arena, or two players
+-- sent to a duel server). It goes through the normal flow: lobby countdown, duel intro, first to KillsToWin, return
+-- to the lobby. Returns true, or false and the reason (only one match runs per server at a time).
+function GameService.requestDuel(a, b)
+	if RoundState.active or matchBusy or forced then
+		return false, "A duel is already starting or running in this server"
+	end
+	if a == b or a.Parent ~= Players or b.Parent ~= Players then
+		return false, "Both players must be in the server"
+	end
+	forced = { a, b }
+	return true
 end
 
 function GameService.start()

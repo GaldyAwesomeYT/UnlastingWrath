@@ -114,7 +114,7 @@ function Menu.start(callbacks)
 	local playButton = makeButton("PLAY", 3, mainPanel, PLAY_COLOR)
 	local settingsButton = makeButton("SETTINGS", 4, mainPanel)
 	local controlsButton = makeButton("CONTROLS", 5, mainPanel)
-	makeLabel("Duel: press Ready in the game to queue for a 1v1 match. Practice: press E at a button in front of a bamboo stand in the lobby.", 6, mainPanel, Enum.Font.Gotham, 14, MUTED)
+	makeLabel("Duel: press Matchmake to find a 1v1 (here or in another server). Arena: step on the glowing pad in the lobby to fight freely; lock on to a player and bow to ask for a duel. Practice: press E at a button in front of a bamboo stand in the lobby.", 6, mainPanel, Enum.Font.Gotham, 14, MUTED)
 
 	-- Settings page: how to play (information only). The key names follow the player's own bindings.
 	makeLabel("Settings", 1, settingsPanel, Enum.Font.GothamBlack, 28, ACCENT)

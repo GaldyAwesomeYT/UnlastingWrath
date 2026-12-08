@@ -13,6 +13,7 @@ ControlActions.list = {
 	{ id = "LockOn", label = "Lock on", default = "Key:" .. Config.LockOnKey },
 	{ id = "Dash", label = "Dash", default = "Key:" .. Config.DashKey },
 	{ id = "Kick", label = "Kick", default = "Key:" .. Config.KickKey },
+	{ id = "Bow", label = "Bow (duel request)", default = "Key:" .. Config.BowKey },
 	{ id = "Look", label = "Look around (hold)", default = "Mouse:" .. Config.LookButton },
 	{ id = "QuickDraw", label = "Quick draw (hold)", default = "Mouse:" .. Config.QuickDrawButton },
 	{ id = "FreeCursor", label = "Free cursor (hold)", default = "Key:" .. Config.FreeCursorKey },

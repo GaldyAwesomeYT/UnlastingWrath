@@ -291,13 +291,30 @@ local function bladeHitPart(target, base, tip)
 	return best, bestPoint -- the part and the blade point that touched it (used to aim a dismemberment cut)
 end
 
--- Whether two characters are allowed to fight each other right now: player-vs-player combat is
--- only between the two fighters of an active match. Dummies are always allowed.
+-- A player in the current, running match (the 1v1 fighters). Players who fought in an earlier match don't count.
+local function isFighter(player)
+	return RoundState.active and RoundState.fighters[player] == true
+end
+
+-- Whether combat is frozen for this character: the post-kill reset countdown and the duel intro only freeze the
+-- two fighters of the match, never the open arena or the dummies.
+local function pausedFor(character)
+	if not RoundState.paused then return false end
+	local player = Players:GetPlayerFromCharacter(character)
+	return player ~= nil and isFighter(player)
+end
+
+-- Whether two characters are allowed to fight each other right now. Two players: only the two fighters of the
+-- running match fight each other, or any two players who are both inside the open arena (their "InArena"
+-- attribute, set by ArenaService; a fighter is never in it). Dummies are always allowed.
 local function canFight(attacker, target)
 	local attackerPlayer = Players:GetPlayerFromCharacter(attacker)
 	local targetPlayer = Players:GetPlayerFromCharacter(target)
 	if attackerPlayer and targetPlayer then
-		return RoundState.active and RoundState.fighters[attackerPlayer] and RoundState.fighters[targetPlayer] and true or false
+		if isFighter(attackerPlayer) or isFighter(targetPlayer) then
+			return isFighter(attackerPlayer) and isFighter(targetPlayer)
+		end
+		return attackerPlayer:GetAttribute("InArena") == true and targetPlayer:GetAttribute("InArena") == true
 	end
 	return true
 end
@@ -420,7 +437,7 @@ local function checkSwings(dt)
 	for _, character in ipairs(swinging) do
 		local s = getState(character)
 		-- (with both arms cut off the blade can't hurt anyone)
-		if not (RoundState.paused or s.sheathed or now < s.stunnedUntil) and s.canHit and s.armsMissing < 2 then
+		if not (pausedFor(character) or s.sheathed or now < s.stunnedUntil) and s.canHit and s.armsMissing < 2 then
 			-- A blade held still against someone doesn't hurt them; it has to be swung.
 			if s.speed >= Config.HitMinSpeed then
 				for _, target in ipairs(allFighters(character)) do
@@ -454,7 +471,7 @@ local function checkSwings(dt)
 				fastEnough = sa.speed >= Config.ClashMinSpeed and sb.speed >= Config.ClashMinSpeed
 			end
 			if not (aDummy and bDummy) and fastEnough
-				and not (RoundState.paused or sa.sheathed or sb.sheathed or now < sa.stunnedUntil or now < sb.stunnedUntil
+				and not (pausedFor(a) or pausedFor(b) or sa.sheathed or sb.sheathed or now < sa.stunnedUntil or now < sb.stunnedUntil
 					or sa.armsMissing >= 2 or sb.armsMissing >= 2) and canFight(a, b)
 				and (not sa.clashAt[b] or now - sa.clashAt[b] >= Config.ClashCooldown)
 				and segmentSegmentDistance(sa.seg.base, sa.seg.tip, sb.seg.base, sb.seg.tip) <= Config.ClashRadius then
@@ -477,7 +494,7 @@ Remotes.QuickDraw.OnServerEvent:Connect(function(player, direction)
 	if not (isAlive(character) and QUICK_DRAW_DIRECTIONS[direction]) then return end
 	local s = getState(character)
 	local now = os.clock()
-	if not s.sheathed or RoundState.paused or now < s.stunnedUntil then return end
+	if not s.sheathed or pausedFor(character) or now < s.stunnedUntil then return end
 	s.sheathed = false
 	BladeService.setBladeHidden(character, false, true)
 	WeaponService.startSlash(character, direction) -- the server plays the slash arc
@@ -520,7 +537,7 @@ Remotes.Dash.OnServerEvent:Connect(function(player)
 
 	local s = getState(character)
 	local now = os.clock()
-	if RoundState.paused or now < s.stunnedUntil or now - s.lastDash < Config.DashCooldown then return end
+	if pausedFor(character) or now < s.stunnedUntil or now - s.lastDash < Config.DashCooldown then return end
 
 	s.lastDash = now
 	s.dashUntil = now + Config.DashDuration
@@ -535,7 +552,7 @@ Remotes.Kick.OnServerEvent:Connect(function(player)
 	if not isAlive(character) then return end
 	local s = getState(character)
 	local now = os.clock()
-	if RoundState.paused or s.sheathed or now < s.stunnedUntil then return end
+	if pausedFor(character) or s.sheathed or now < s.stunnedUntil then return end
 	if lastKick[character] and now - lastKick[character] < Config.KickCooldown then return end
 	lastKick[character] = now
 
@@ -638,7 +655,7 @@ local function updateDummy(d, now)
 	-- A stun (or a paused round) cancels the swing in progress and lowers the sword.
 	local stunned = now < s.stunnedUntil
 	d.head.Color = stunned and DUMMY_STUNNED or DUMMY_SKIN
-	if stunned or RoundState.paused then
+	if stunned then
 		if d.phase ~= "rest" then
 			d.phase = "rest"
 			d.nextAttack = now + stats.attackInterval

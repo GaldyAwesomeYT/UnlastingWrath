@@ -115,11 +115,38 @@ function Controls.resetAll()
 end
 
 -- Saved bindings from the server: take only valid entries for known moves, ignore the rest.
+-- A move added after the player saved their bindings (it has no saved entry) keeps its default unless a saved
+-- binding already took that key; then it gets the first free key from this list instead, so nothing is double-bound.
+local FALLBACK_KEYS = { "B", "N", "J", "K", "U", "I", "O", "P", "Z", "C", "V" }
+local function isTaken(binding)
+	for _, other in pairs(bindings) do
+		if other == binding then return true end
+	end
+	return false
+end
+
 Remotes.Keybinds.OnClientEvent:Connect(function(saved)
 	if type(saved) ~= "table" then return end
+	local unsaved = {}
 	for _, action in ipairs(ControlActions.list) do
 		if ControlActions.parse(saved[action.id]) then
 			bindings[action.id] = saved[action.id]
+		else
+			table.insert(unsaved, action)
+		end
+	end
+	for _, action in ipairs(unsaved) do
+		local count = 0
+		for _, other in pairs(bindings) do
+			if other == action.default then count += 1 end
+		end
+		if count > 1 or (count == 1 and bindings[action.id] ~= action.default) then
+			for _, key in ipairs(FALLBACK_KEYS) do
+				if not isTaken("Key:" .. key) then
+					bindings[action.id] = "Key:" .. key
+					break
+				end
+			end
 		end
 	end
 	changed()

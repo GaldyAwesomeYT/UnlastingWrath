@@ -388,10 +388,78 @@ local function poseLegs(character, root, s, dt)
 end
 
 ----------------------------------------------------------------------------------------------------
+-- Bow: the upper body leans forward from the hips and comes back up
+----------------------------------------------------------------------------------------------------
+
+-- Leaning the torso by Q (in the torso's space, about the hips) carries the head, neck and arms with it. The root joint's
+-- C0 tilts the torso, and each hip's C0 is changed by Q's inverse so the legs stay exactly where they were.
+-- This runs last in each heartbeat (after the pose and rest-pose code, which also write the hips), so it wins.
+local function bowTilt(angle)
+	return CFrame.new(0, -1, 0) * CFrame.Angles(-angle, 0, 0) * CFrame.new(0, 1, 0)
+end
+
+-- 0..1 across the bow: down for the first 30% of Config.BowTime, held, then back up for the last 30%.
+local function bowAmount(t)
+	local u = t / Config.BowTime
+	if u <= 0 or u >= 1 then return 0 end
+	if u < 0.3 then return smoothstep01(u / 0.3) end
+	if u > 0.7 then return smoothstep01((1 - u) / 0.3) end
+	return 1
+end
+
+local function applyBow(character, s, dt)
+	local torso = character:FindFirstChild("Torso")
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local rootJoint = root and root:FindFirstChild("RootJoint")
+	if not (torso and rootJoint and rootJoint:IsA("Motor6D")) then
+		s.bow = nil
+		return
+	end
+
+	local amount = 0
+	if s.bow then
+		s.bow.t += dt
+		amount = bowAmount(s.bow.t)
+		if s.bow.t >= Config.BowTime then s.bow = nil end
+	end
+	if amount <= 0 and not s.bowBase then return end -- not bowing and nothing to put back
+
+	local hips = { torso:FindFirstChild("Right Hip"), torso:FindFirstChild("Left Hip") }
+	if not s.bowBase then
+		for _, hip in ipairs(hips) do originalC0(hip) end -- remember the true rest pose before touching the hips
+		s.bowBase = { root = { rootJoint.C0, rootJoint.C1 }, hips = {} }
+		s.bowWritten = {}
+	end
+	local base, written = s.bowBase, s.bowWritten
+
+	if amount > 0 then
+		local q = bowTilt(math.rad(Config.BowAngle) * amount)
+		rootJoint.C0 = base.root[1] * base.root[2]:Inverse() * q * base.root[2]
+		for _, hip in ipairs(hips) do
+			-- If something else wrote the hip this frame, take that as the new unbent value.
+			if written[hip] == nil or hip.C0 ~= written[hip] then base.hips[hip] = hip.C0 end
+			local value = q:Inverse() * base.hips[hip]
+			hip.C0 = value
+			written[hip] = value
+		end
+	else
+		-- The bow is over: put everything back.
+		rootJoint.C0 = base.root[1]
+		for _, hip in ipairs(hips) do
+			if written[hip] ~= nil and hip.C0 == written[hip] and base.hips[hip] then
+				hip.C0 = base.hips[hip]
+			end
+		end
+		s.bowBase = nil
+		s.bowWritten = nil
+	end
+end
+
+----------------------------------------------------------------------------------------------------
 -- Per-frame update
 ----------------------------------------------------------------------------------------------------
 
-local function update(character, s, dt)
+local function updatePose(character, s, dt)
 	local root = character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local blade = character:FindFirstChild("Blade")
@@ -499,6 +567,11 @@ local function update(character, s, dt)
 	end
 end
 
+local function update(character, s, dt)
+	updatePose(character, s, dt)
+	applyBow(character, s, dt)
+end
+
 ----------------------------------------------------------------------------------------------------
 -- Public API (called by CombatService and the Aim remote)
 ----------------------------------------------------------------------------------------------------
@@ -524,6 +597,14 @@ function WeaponService.startSlash(character, direction)
 	s.guarding = false
 	s.aim = Vector2.zero
 	s.slash = { direction = direction, t = 0 }
+end
+
+-- Starts the bow pose (Config.BowTime). Returns false if the character is already bowing.
+function WeaponService.bow(character)
+	local s = getState(character)
+	if s.bow then return false end
+	s.bow = { t = 0 }
+	return true
 end
 
 -- How fast the blade follows its target (lowered while weakened).

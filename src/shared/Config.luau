@@ -113,7 +113,7 @@ local Config = {
 	CameraPanTime = 0.8,          -- seconds for the smooth pan when the blade is sheathed or drawn (locked camera <-> normal camera)
 
 	-- Kick: no damage. Shoves the opponent back (toward the ring edge) and credits a ring-out.
-	KickKey = "G",                -- Enum.KeyCode name; rebindable on the Controls page
+	KickKey = "H",                -- Enum.KeyCode name; rebindable on the Controls page (G is the bow)
 	KickRange = 4.5,              -- studs in front of the kicker that a kick reaches
 	KickAngle = 60,               -- degrees either side of straight ahead that count as "in front"
 	KickCooldown = 1.5,           -- seconds between kicks
@@ -138,6 +138,30 @@ local Config = {
 
 -- Dismemberment (a killing blow cuts off the limb it hit; blood is flat red squares made on the server, see DismemberService.luau)
 Config.KillCamTime = 3                -- seconds the camera circles your killer after you are killed in a duel
+
+-- Open arena: a big shared arena (the OpenArena model in Workspace, a scaled copy of the sumo dojo) where any two
+-- players inside it can fight each other without a 1v1. Players enter and leave through ProximityPrompts.
+Config.OpenArenaName = "OpenArena"    -- the model in Workspace
+Config.ArenaPortalName = "ArenaPortal" -- optional part in Workspace (in the lobby) that carries the "Enter the arena" prompt; built next to the spawn if missing
+Config.ArenaZoneMargin = 6            -- studs around the arena's floor that still count as inside
+Config.ArenaScanInterval = 0.25       -- seconds between checks of who is inside the arena (sets the player attribute "InArena")
+Config.ArenaSpawnRadius = 0.8         -- entering players land at a random spot this fraction of the way out from the arena center (0 = center, 1 = edge)
+
+-- Bow (default G): lock on to another player in the open arena and bow. If they bow back at you within BowWindow
+-- seconds, you are both taken to the duel arena and a 1v1 starts like it does from the Matchmake button.
+Config.BowKey = "G"                   -- Enum.KeyCode name; rebindable on the Controls page
+Config.BowTime = 1.6                  -- seconds the bow pose lasts (down, hold, up)
+Config.BowAngle = 32                  -- degrees the upper body leans forward at the bottom of the bow
+Config.BowWindow = 10                 -- seconds a bow stays on offer, waiting for the other player to bow back
+Config.BowRange = 60                  -- studs; the two players must be this close to bow to each other
+Config.BowCooldown = 2                -- seconds between bows
+
+-- Matchmake: the Ready button. A queued player is matched with another queued player in this server, or with one in
+-- another server (MemoryStoreService + TeleportService; needs a published game with API services enabled).
+Config.CrossServerMatchmaking = true
+Config.MatchmakePollInterval = 3      -- seconds between looking for a waiting player in other servers
+Config.MatchmakeEntryLifetime = 40    -- seconds a queue entry lives without being refreshed (a server that crashed leaves nothing behind)
+Config.DuelServerWaitTime = 45        -- seconds a duel server waits for both players to arrive before sending the early one home
 Config.DismemberEnabled = true
 Config.DismemberHitChance = 0.13   -- chance a non-killing hit that lands on a limb (or the neck) cuts it off; a killing blow always does
 Config.LimbScanInterval = 0.25      -- seconds between checks of a character for missing pieces

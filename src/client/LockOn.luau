@@ -1,7 +1,8 @@
 -- Lock-on: keeps the body facing the opponent, so the player never loses track of them. Because the
 -- camera follows the body's facing and movement is relative to the camera, A and D then strafe around
 -- the opponent instead of turning the player.
---   * In a match, the target is the other fighter. Outside a match, it is the nearest training dummy
+--   * In a match, the target is the other fighter. Outside a match, it is the nearest other player in range
+--     while both of you are in the open arena (their "InArena" attribute), otherwise the nearest training dummy
 --     in range (Config.LockOnRange).
 --   * On by default. The player's "LockOn" binding (Controls) toggles it. With no target, or switched off, the player turns the
 --     old way (the body turns toward where it moves).
@@ -65,10 +66,13 @@ local function validTarget(character, myRoot)
 		end
 		return false
 	end
-	-- No match: only training dummies (models that aren't a player's character), within range.
-	if Players:GetPlayerFromCharacter(character) then
-		return false
+	-- No match. A player's character is a target only while both players are in the open arena, within range.
+	local other = Players:GetPlayerFromCharacter(character)
+	if other then
+		return other ~= player and player:GetAttribute("InArena") == true and other:GetAttribute("InArena") == true
+			and (character.HumanoidRootPart.Position - myRoot.Position).Magnitude <= Config.LockOnRange
 	end
+	-- Otherwise only training dummies (models that aren't a player's character), within range.
 	-- Someone else's dummy is never a target.
 	local owner = character:GetAttribute("OwnerUserId")
 	if owner ~= nil and owner ~= player.UserId then
@@ -95,6 +99,11 @@ end
 function LockOn.setFighters(list)
 	fighters = list or {}
 	target = nil
+end
+
+-- The Player the lock is on right now (or nil: no lock, or the target is a dummy). The bow uses this.
+function LockOn.getTargetPlayer()
+	return target and Players:GetPlayerFromCharacter(target) or nil
 end
 
 -- Switches the lock on or off. Returns the new state.

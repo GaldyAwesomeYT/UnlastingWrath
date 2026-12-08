@@ -2,7 +2,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local NAMES = { "Feedback", "Round", "Scores", "Dash", "Ready", "ReadyState", "MatchStart", "Block", "Sheathe", "ScoresRequest", "QuickDraw", "Keybinds", "Leaderboard", "PracticeExit", "Kick", "Knockback", "Aim" }
+local NAMES = { "Feedback", "Round", "Scores", "Dash", "Ready", "ReadyState", "MatchStart", "Block", "Sheathe", "ScoresRequest", "QuickDraw", "Keybinds", "Leaderboard", "PracticeExit", "Kick", "Knockback", "Aim", "Bow", "Notice" }
 local folder
 
 if RunService:IsServer() then
@@ -36,4 +36,6 @@ return {
 	Kick = folder:WaitForChild("Kick"), -- client -> server: no args; a kick (server checks cooldown, range and facing)
 	Knockback = folder:WaitForChild("Knockback"), -- server -> client: Vector3 velocity to add to your own character (the client owns its physics)
 	Aim = folder:WaitForChild("Aim"), -- client -> server: (x, y), the cursor inside its circle, -1..1 on each axis; the server poses the blade and arms from it
+	Bow = folder:WaitForChild("Bow"), -- client -> server: the Player you are locked on to and bowing to (the server checks everything else)
+	Notice = folder:WaitForChild("Notice"), -- server -> client: a short message to show the player (bow offers, matchmaking status)
 }
