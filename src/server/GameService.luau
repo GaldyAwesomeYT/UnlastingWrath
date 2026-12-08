@@ -7,7 +7,6 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local RoundState = require(script.Parent.RoundState)
 local CombatService = require(script.Parent.CombatService)
-local TrainingService = require(script.Parent.TrainingService)
 local LeaderboardService = require(script.Parent.LeaderboardService)
 local DismemberService = require(script.Parent.DismemberService)
 
@@ -164,6 +163,8 @@ local function onDeath(player, character)
 	if not last or last.player == player then return end
 	if os.clock() - last.time > Config.KillCredit then return end
 
+	-- Tells the victim's client who killed them, for the kill-cam. The value is new every kill so the change always fires.
+	player:SetAttribute("KilledBy", string.format("%d|%f", last.player.UserId, os.clock()))
 	awardPoint(last.player, "scored a kill")
 end
 
@@ -212,29 +213,9 @@ local function bindPlayer(player)
 	end
 end
 
--- Title menu Play: applies the chosen game mode and training difficulty. Duel players queue with
--- Ready; Training players get their own dummy and leave the queue. Ignored for a fighter mid-match.
-local function setOptions(player, gameMode, difficulty)
-	if RoundState.active and RoundState.fighters[player] then return end
-	if not table.find(Config.GameModes, gameMode) then
-		gameMode = Config.DefaultGameMode
-	end
-	if type(difficulty) ~= "string" or not Config.Difficulties[difficulty] then
-		difficulty = Config.DefaultDifficulty
-	end
-
-	if gameMode == "Training" then
-		ready[player] = nil
-		Remotes.ReadyState:FireClient(player, false)
-		TrainingService.start(player, difficulty)
-	else
-		TrainingService.stop(player)
-	end
-end
-
--- Ready button: toggles a player's queue status. Ignored while a match is running or in training.
+-- Ready button: toggles a player's queue status. Ignored while a match is running or while practicing.
 local function setReady(player, wantReady)
-	if RoundState.active or TrainingService.isTraining(player) or player:GetAttribute("Practicing") then
+	if RoundState.active or player:GetAttribute("Practicing") then
 		Remotes.ReadyState:FireClient(player, false)
 		return
 	end
@@ -243,7 +224,6 @@ end
 
 local function onPlayerRemoving(player)
 	ready[player] = nil
-	TrainingService.stop(player)
 	if RoundState.active and RoundState.fighters[player] then
 		RoundState.active = false
 		broadcast(player.Name .. " left - match over")
@@ -387,7 +367,6 @@ function GameService.start()
 		Remotes.Scores:FireClient(player, scoreList())
 	end)
 	Remotes.Ready.OnServerEvent:Connect(setReady)
-	Remotes.Options.OnServerEvent:Connect(setOptions)
 	task.spawn(function()
 		while true do
 			task.wait(0.1)

@@ -50,7 +50,6 @@ local lookYaw = 0
 local lookPitch = 0
 local pendingTurn = 0 -- yaw the body hasn't turned to yet: from a finished look-around, or from pushing the cursor past the circle's edge
 local lockedOn = false -- set by Main.client each frame (setLockedOn): the body is held on a lock-on target
-local edgePitch = 0 -- camera tilt (radians, up is positive) from pushing the cursor up or down past the circle's edge
 local isMenuOpen = function()
 	return false
 end
@@ -102,7 +101,6 @@ local function updateCursor(dt)
 	-- Default mode (blade fully sheathed): no cursor circle, no mouse lock, no look-around. The normal
 	-- Roblox camera and mouse controls take over, so we leave them alone.
 	if Weapon.isDefaultMode() then
-		edgePitch = 0
 		if mouseHeldByUs then
 			mouseHeldByUs = false
 			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
@@ -339,15 +337,14 @@ end
 function Weapon.setLockedOn(value)
 	lockedOn = value == true
 	if lockedOn then
-		edgePitch = 0
 		pendingTurn = 0
 	end
 end
 
 -- The camera's look-around offsets from the body's facing: yaw (right is positive), pitch (up is
--- positive), including any tilt from pushing the cursor past the circle's edge.
+-- positive).
 function Weapon.getLook()
-	return lookYaw, lookPitch + edgePitch
+	return lookYaw, lookPitch
 end
 
 -- Guard button held or released. Guard can't be raised while the cursor is free. (Main.client also tells the
@@ -384,7 +381,6 @@ function Weapon.start(menuOpenCheck)
 		sheatheBlend = 0
 		slash = nil
 		swing = Vector2.zero
-		edgePitch = 0
 		lastAim = nil
 	end
 	if player.Character then

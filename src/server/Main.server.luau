@@ -41,7 +41,7 @@ if not Workspace:FindFirstChild("ArenaMarkings") then
 	marking("PadRight", Vector3.new(6, 0.1, 6), Config.FighterSpawnX, 0, Color3.fromRGB(230, 90, 90))
 end
 
--- Shared arena dummy (always available, any mode). Training players get their own dummies.
+-- Shared arena dummy (always available).
 CombatService.spawnDummy(Vector3.new(15, 4, -48), { -- inside the dojo lobby (tatami floor top is y~1.8)
 	health = Config.DummyHealth,
 	attackInterval = Config.DummyAttackInterval,
@@ -50,5 +50,6 @@ CombatService.spawnDummy(Vector3.new(15, 4, -48), { -- inside the dojo lobby (ta
 GameService.start()
 task.spawn(require(script.Parent.PracticeService).start)
 require(script.Parent.BladeService).start()
-require(script.Parent.WeaponService).start()require(script.Parent.KeybindService).start()
+require(script.Parent.WeaponService).start()
+require(script.Parent.KeybindService).start()
 require(script.Parent.LeaderboardService).start()

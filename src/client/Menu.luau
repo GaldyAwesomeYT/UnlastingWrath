@@ -1,5 +1,5 @@
--- Title menu: Play, Settings, Mode and Difficulty. Opens after the loading screen and again from
--- the MENU button. Play calls callbacks.onPlay with the chosen mode and difficulty.
+-- Title menu: Play, Settings help and the Controls page. Opens after the loading screen and again from
+-- the MENU button. Play (always a Duel) calls callbacks.onPlay().
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -85,7 +85,7 @@ local function makePanel(name, parent)
 	return panel
 end
 
--- callbacks = { onPlay = function(gameMode, difficulty) }
+-- callbacks = { onPlay = function() }
 -- Returns { open = fn, close = fn, isOpen = fn }.
 function Menu.start(callbacks)
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
@@ -264,7 +264,7 @@ function Menu.start(callbacks)
 
 	playButton.Activated:Connect(function()
 		close()
-		callbacks.onPlay(Config.DefaultGameMode, Config.DefaultDifficulty)
+		callbacks.onPlay()
 	end)
 	settingsButton.Activated:Connect(function()
 		showPage("settings")

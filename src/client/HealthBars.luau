@@ -74,8 +74,7 @@ local function dropBar(character)
 	end
 end
 
--- Whether `character` should get a bar: another player, or a training dummy this player can fight
--- (never someone else's training dummy; in Training, only the player's own).
+-- Whether `character` should get a bar: another player, or a dummy this player can fight.
 local function wanted(character)
 	if character == player.Character or not character.Parent then return false end
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
@@ -83,7 +82,6 @@ local function wanted(character)
 	if Players:GetPlayerFromCharacter(character) then return true end
 	local owner = character:GetAttribute("OwnerUserId")
 	if owner ~= nil and owner ~= player.UserId then return false end
-	if player:GetAttribute("Training") and owner ~= player.UserId then return false end
 	return true
 end
 

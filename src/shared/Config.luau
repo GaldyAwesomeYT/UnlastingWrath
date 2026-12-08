@@ -10,8 +10,6 @@ local Config = {
 	ShowAimCircle = false,        -- true: draw the edge of the cursor circle on screen. false: the space is still there but invisible (only the cursor dot shows)
 	EdgeTurnSensitivity = 0.004,  -- radians of turn per pixel of mouse movement pushed past the edge of the cursor circle (sideways turns the body and camera)
 	EdgeTurnMaxPixels = 60,       -- most pixels of push counted in one frame, so a sudden mouse jump can't spin the player
-	EdgePitchLimit = 30,          -- degrees the camera can tilt up or down from pushing the cursor past the circle's top or bottom
-	EdgePitchReturn = 1.2,        -- radians per second the camera tilt eases back to level once the vertical push stops
 	GripMotion = 1.0,            -- studs the grip shifts with the cursor, from the chest. Keeps the arms close to the body
 	GuardBlendTime = 0.15,        -- seconds the blade takes to ease into or out of the guard pose (no snapping)
 	AimSensitivity = 1.0,         -- how far the blade moves per pixel of mouse movement (lower = calmer)
@@ -108,17 +106,6 @@ local Config = {
 	PracticeCutCooldown = 0.35,   -- seconds before the same log can be cut again
 	PracticeSwayDegrees = 9,      -- how far a cut log leans before settling back
 
-	-- Game modes and training difficulty (picked on the title menu)
-	GameModes = { "Duel", "Training" }, -- Duel: 1v1 ready-up queue. Training: you vs your own dummy.
-	DefaultGameMode = "Duel",
-	DifficultyNames = { "Easy", "Normal", "Hard" }, -- menu order
-	DefaultDifficulty = "Normal",
-	Difficulties = { -- training dummy stats per difficulty
-		Easy = { health = 60, attackInterval = 3.5, windup = 1.0 },
-		Normal = { health = 100, attackInterval = 2.5, windup = 0.7 },
-		Hard = { health = 150, attackInterval = 1.8, windup = 0.5 },
-	},
-
 	-- Camera (locked, shift-lock style): fixed to the head, no lag
 	CameraRightOffset = 1.75,     -- studs to the right of the head
 	CameraBackDistance = 7,       -- studs behind the head
@@ -150,6 +137,7 @@ local Config = {
 }
 
 -- Dismemberment (a killing blow cuts off the limb it hit; blood is flat red squares made on the server, see DismemberService.luau)
+Config.KillCamTime = 3                -- seconds the camera circles your killer after you are killed in a duel
 Config.DismemberEnabled = true
 Config.DismemberHitChance = 0.13   -- chance a non-killing hit that lands on a limb (or the neck) cuts it off; a killing blow always does
 Config.LimbScanInterval = 0.25      -- seconds between checks of a character for missing pieces

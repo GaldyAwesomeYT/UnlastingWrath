@@ -15,6 +15,8 @@ local Controls = require(script.Parent.Controls)
 local Leaderboard = require(script.Parent.Leaderboard)
 local HealthBars = require(script.Parent.HealthBars)
 local Practice = require(script.Parent.Practice)
+local KillCam = require(script.Parent.KillCam)
+local LimbStatus = require(script.Parent.LimbStatus)
 
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
@@ -407,9 +409,10 @@ local function refreshReadyVisible()
 end
 
 local isReady = false
+local rematchOffer = false -- a match this player fought in just ended: the button reads REMATCH until the next match starts
 local function setReadyLocal(value)
 	isReady = value
-	readyButton.Text = isReady and "UNREADY" or "READY"
+	readyButton.Text = isReady and "UNREADY" or (rematchOffer and "REMATCH" or "READY")
 	readyButton.BackgroundColor3 = isReady and Color3.fromRGB(60, 160, 80) or Color3.fromRGB(60, 60, 60)
 end
 setReadyLocal(false)
@@ -528,13 +531,20 @@ end
 Remotes.MatchStart.OnClientEvent:Connect(function(fighters)
 	setOpponentBars(fighters)
 	LockOn.setFighters(fighters)
+	local wasInMatch = inMatch
 	inMatch = false
+	local otherFighter = nil
 	for _, fighter in ipairs(fighters) do
 		if fighter == player then
 			inMatch = true
-			break
+		else
+			otherFighter = fighter
 		end
 	end
+	LimbStatus.setOpponent(inMatch and otherFighter or nil)
+	-- A match this player fought in is over: offer a rematch (the Ready button, relabeled). A new match clears it.
+	rematchOffer = (wasInMatch and not inMatch) or (rematchOffer and not inMatch)
+	setReadyLocal(isReady)
 	HealthBars.setInMatch(inMatch)
 	refreshReadyVisible()
 	if inMatch then
@@ -786,8 +796,11 @@ Weapon.start(function()
 	return (menu ~= nil and menu.isOpen()) or leaderboard.isOpen()
 end)
 HealthBars.start()
-require(script.Parent.RealTimeLighting).start()LockedCamera.start(function()
-	return facingTarget ~= nil -- the duel intro moves the camera itself
+require(script.Parent.RealTimeLighting).start()
+LimbStatus.start()
+KillCam.start()
+LockedCamera.start(function()
+	return facingTarget ~= nil or KillCam.isActive() -- the duel intro and the kill-cam move the camera themselves
 end, Weapon.getLook, Weapon.isDefaultMode)
 
 Remotes.Feedback.OnClientEvent:Connect(function(kind, duration)
@@ -820,12 +833,9 @@ Practice.start({
 
 -- Title menu (opens right away; the loading screen covers it until the game has loaded).
 menu = Menu.start({
-	onPlay = function(gameMode, difficulty)
-		-- A fighter can't change mode mid-match (the server ignores it too), so don't let the UI drift from the server.
-		if inMatch then return end
-		-- Play means Duel: the Ready button shows (unless practicing) and the server drops any old training session.
-		duelMode = gameMode == "Duel"
+	onPlay = function()
+		-- Play means Duel: the Ready button shows (unless practicing or already in a match).
+		duelMode = true
 		refreshReadyVisible()
-		Remotes.Options:FireServer(gameMode, difficulty)
 	end,
 })
