@@ -405,15 +405,38 @@ readyButton.Visible = false -- shown after Play in Duel mode (see the title menu
 -- The button shows in Duel mode, except while this player is fighting in a match or practicing.
 local duelMode, inMatch = false, false
 local practicing = false -- in practice mode at a bamboo stand (see Practice.luau)
+
+-- REMATCH button (above the Matchmake button): after a match you fought in, ask the same opponent for another. The
+-- server remembers the pair; when both of you have pressed it, a new duel starts. Pressing it again takes the request back.
+local rematchButton = Instance.new("TextButton")
+rematchButton.Name = "RematchButton"
+rematchButton.Size = UDim2.fromOffset(260, 44)
+rematchButton.AnchorPoint = Vector2.new(0.5, 1)
+rematchButton.Position = UDim2.new(0.5, 0, 1, -68)
+rematchButton.Font = Enum.Font.GothamBold
+rematchButton.TextSize = 20
+rematchButton.TextColor3 = Color3.new(1, 1, 1)
+rematchButton.BorderSizePixel = 0
+rematchButton.Visible = false
+rematchButton.Parent = gui
+local rematchName, rematchRequested = nil, false -- the opponent's name while a rematch can be asked for
+
 local function refreshReadyVisible()
 	readyButton.Visible = duelMode and not inMatch and not practicing
+	rematchButton.Visible = duelMode and rematchName ~= nil and not inMatch and not practicing
+end
+
+local function updateRematchButton()
+	if rematchName then
+		rematchButton.Text = rematchRequested and ("WAITING FOR " .. string.upper(rematchName)) or ("REMATCH " .. string.upper(rematchName))
+	end
+	rematchButton.BackgroundColor3 = rematchRequested and Color3.fromRGB(60, 160, 80) or Color3.fromRGB(170, 70, 50)
 end
 
 local isReady = false
-local rematchOffer = false -- a match this player fought in just ended: the button reads REMATCH until the next match starts
 local function setReadyLocal(value)
 	isReady = value
-	readyButton.Text = isReady and "CANCEL" or (rematchOffer and "REMATCH" or "MATCHMAKE")
+	readyButton.Text = isReady and "CANCEL" or "MATCHMAKE"
 	readyButton.BackgroundColor3 = isReady and Color3.fromRGB(60, 160, 80) or Color3.fromRGB(60, 60, 60)
 end
 setReadyLocal(false)
@@ -423,6 +446,16 @@ readyButton.Activated:Connect(function()
 	Remotes.Ready:FireServer(isReady)
 end)
 Remotes.ReadyState.OnClientEvent:Connect(setReadyLocal)
+
+rematchButton.Activated:Connect(function()
+	Remotes.Rematch:FireServer(not rematchRequested)
+end)
+Remotes.Rematch.OnClientEvent:Connect(function(name, requested)
+	rematchName = type(name) == "string" and name or nil
+	rematchRequested = requested == true
+	updateRematchButton()
+	refreshReadyVisible()
+end)
 
 -- While set, this character is locked facing this Player (used during the match intro).
 local facingTarget = nil
@@ -532,7 +565,6 @@ end
 Remotes.MatchStart.OnClientEvent:Connect(function(fighters)
 	setOpponentBars(fighters)
 	LockOn.setFighters(fighters)
-	local wasInMatch = inMatch
 	inMatch = false
 	local otherFighter = nil
 	for _, fighter in ipairs(fighters) do
@@ -543,9 +575,6 @@ Remotes.MatchStart.OnClientEvent:Connect(function(fighters)
 		end
 	end
 	LimbStatus.setOpponent(inMatch and otherFighter or nil)
-	-- A match this player fought in is over: offer a rematch (the Ready button, relabeled). A new match clears it.
-	rematchOffer = (wasInMatch and not inMatch) or (rematchOffer and not inMatch)
-	setReadyLocal(isReady)
 	HealthBars.setInMatch(inMatch)
 	refreshReadyVisible()
 	if inMatch then

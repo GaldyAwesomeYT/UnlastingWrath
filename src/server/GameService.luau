@@ -15,6 +15,9 @@ local GameService = {}
 local kills = {} -- [Player] = kills this match
 local ready = {} -- [Player] = true while queued
 local forced = nil -- { playerA, playerB }: a duel agreed outside the queue (a mutual bow); it is picked before anyone queued
+local MATCH_PAIR = 2 -- a rematch is offered between the two fighters
+local lastPair = nil -- the two players of the match that just ended (a rematch can be offered between them)
+local rematchWanted = {} -- [Player] = true once they pressed REMATCH
 local matchEndHandler = nil -- optional function(finishedPlayers) that replaces the return to the lobby (see MatchmakingService)
 local matchBusy = false -- from the moment a match is about to start until it has ended (a new duel request has to wait)
 
@@ -235,6 +238,15 @@ end
 
 local function onPlayerRemoving(player)
 	ready[player] = nil
+	if lastPair and (lastPair[1] == player or lastPair[2] == player) then
+		for _, member in ipairs(lastPair) do
+			if member ~= player and member.Parent == Players then
+				Remotes.Rematch:FireClient(member, nil, false) -- their opponent left: no rematch
+			end
+		end
+		lastPair = nil
+		rematchWanted = {}
+	end
 	if RoundState.active and RoundState.fighters[player] then
 		RoundState.active = false
 		broadcast(player.Name .. " left - match over")
@@ -272,9 +284,57 @@ local function lobbyCountdown()
 	return readyCount() >= Config.MatchSize
 end
 
+-- Forgets the last match's pair and hides both players' REMATCH buttons.
+local function clearRematch()
+	if lastPair then
+		for _, player in ipairs(lastPair) do
+			if player.Parent == Players then
+				Remotes.Rematch:FireClient(player, nil, false)
+			end
+		end
+	end
+	lastPair = nil
+	rematchWanted = {}
+end
+
+-- The REMATCH button: both players of the last match press it and they duel again (the normal flow: countdown,
+-- intro, first to KillsToWin).
+local function onRematch(player, wanted)
+	if not lastPair then return end
+	local other, mine = nil, false
+	for _, member in ipairs(lastPair) do
+		if member == player then mine = true else other = member end
+	end
+	if not (mine and other and other.Parent == Players) then return end
+
+	if wanted ~= true then
+		rematchWanted[player] = nil
+		Remotes.Rematch:FireClient(player, other.DisplayName, false)
+		return
+	end
+	rematchWanted[player] = true
+	if not rematchWanted[other] then
+		Remotes.Rematch:FireClient(player, other.DisplayName, true)
+		Remotes.Notice:FireClient(other, player.DisplayName .. " wants a rematch")
+		return
+	end
+	local ok, reason = GameService.requestDuel(player, other)
+	if ok then
+		Remotes.Rematch:FireClient(player, other.DisplayName, true)
+		Remotes.Rematch:FireClient(other, player.DisplayName, true)
+	else
+		rematchWanted = {}
+		Remotes.Rematch:FireClient(player, other.DisplayName, false)
+		Remotes.Rematch:FireClient(other, player.DisplayName, false)
+		Remotes.Notice:FireClient(player, reason)
+		Remotes.Notice:FireClient(other, reason)
+	end
+end
+
 local function startMatch()
 	local fighters = pickFighters()
 	forced = nil
+	clearRematch()
 	RoundState.fighters = {}
 	for _, player in ipairs(fighters) do
 		RoundState.fighters[player] = true
@@ -351,7 +411,20 @@ local function runLoop()
 		while RoundState.active do
 			task.wait(0.25)
 		end
+		matchBusy = false -- from here a new duel (a rematch, a bow) can be agreed; it starts after the intermission
 		Remotes.MatchStart:FireAllClients({}) -- empty list: the match is over, clients clear fighter UI
+		-- Offer the two fighters a rematch (both must press REMATCH). Nothing if one of them left.
+		lastPair = {}
+		for _, player in ipairs(matchFighters) do
+			if player.Parent == Players then table.insert(lastPair, player) end
+		end
+		if #lastPair == MATCH_PAIR then
+			rematchWanted = {}
+			Remotes.Rematch:FireClient(lastPair[1], lastPair[2].DisplayName, false)
+			Remotes.Rematch:FireClient(lastPair[2], lastPair[1].DisplayName, false)
+		else
+			lastPair = nil
+		end
 		-- Send the fighters back to the lobby (a respawn lands on the lobby's SpawnLocation).
 		local finished = matchFighters
 		task.wait(Config.DuelEndReturnDelay)
@@ -365,7 +438,6 @@ local function runLoop()
 			end
 		end
 		task.wait(Config.IntermissionTime)
-		matchBusy = false
 	end
 end
 
@@ -423,6 +495,7 @@ function GameService.start()
 		Remotes.Scores:FireClient(player, scoreList())
 	end)
 	Remotes.Ready.OnServerEvent:Connect(setReady)
+	Remotes.Rematch.OnServerEvent:Connect(onRematch)
 	task.spawn(function()
 		while true do
 			task.wait(0.1)
