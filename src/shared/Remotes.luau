@@ -2,7 +2,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local NAMES = { "Feedback", "Round", "Scores", "Dash", "Ready", "ReadyState", "MatchStart", "Block", "Options", "Sheathe", "ScoresRequest", "QuickDraw", "Keybinds", "Leaderboard", "PracticeExit", "Kick", "Knockback", "Blood" }
+local NAMES = { "Feedback", "Round", "Scores", "Dash", "Ready", "ReadyState", "MatchStart", "Block", "Options", "Sheathe", "ScoresRequest", "QuickDraw", "Keybinds", "Leaderboard", "PracticeExit", "Kick", "Knockback" }
 local folder
 
 if RunService:IsServer() then
@@ -35,6 +35,5 @@ return {
 	PracticeExit = folder:WaitForChild("PracticeExit"), -- client -> server: no args; leaves practice mode (the server sets/clears the player's "Practicing" attribute)
 	Kick = folder:WaitForChild("Kick"), -- client -> server: no args; a kick (server checks cooldown, range and facing)
 	Knockback = folder:WaitForChild("Knockback"), -- server -> client: Vector3 velocity to add to your own character (the client owns its physics)
-	Blood = folder:WaitForChild("Blood"), -- server -> client: (character, cut position, part name); a limb was cut off, start bleeding
 	Options = folder:WaitForChild("Options"),  -- client -> server: (gameMode string, difficulty string), sent when Play is pressed
 }

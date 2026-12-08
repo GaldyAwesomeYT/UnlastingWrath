@@ -4,11 +4,11 @@
 --   * The head only comes off when the hit lands in the neck band (the lower Config.DismemberNeckFraction of
 --     the head). A hit higher on the head is a plain kill.
 --   * Torso hits cut nothing.
--- The blood is client-side (Blood.luau); the server only tells clients where to bleed through the Blood remote.
+-- The blood (flat red squares) is made here on the server too, so everyone sees the same thing.
 local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
-local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local DismemberService = {}
 
@@ -188,6 +188,53 @@ local function cutHead(character, head, point, fromPosition)
 	return point
 end
 
+-- Blood: flat red squares on the floor that fade out. Made on the server, so every player sees the same blood;
+-- the live count is capped at Config.BloodMaxSquares to keep a big fight cheap.
+local live = 0
+
+local function spawnDrip(origin, spread)
+	if live >= Config.BloodMaxSquares then return end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { effectsFolder() }
+	local offset = Vector3.new((math.random() - 0.5) * spread, 0, (math.random() - 0.5) * spread)
+	local hit = workspace:Raycast(origin + offset, Vector3.new(0, -20, 0), params)
+	if not hit then return end
+
+	local size = math.random(5, 12) / 10 -- 0.5 to 1.2 studs
+	local square = Instance.new("Part")
+	square.Anchored = true
+	square.CanCollide = false
+	square.CanQuery = false
+	square.CanTouch = false
+	square.Material = Enum.Material.SmoothPlastic
+	square.Color = Color3.fromRGB(200, 20, 20)
+	square.Size = Vector3.new(size, 0.05, size)
+	square.CFrame = CFrame.new(hit.Position + Vector3.new(0, 0.03, 0)) * CFrame.Angles(0, math.rad(math.random(0, 90)), 0)
+	square.Parent = effectsFolder()
+
+	live += 1
+	TweenService:Create(square, TweenInfo.new(Config.BloodFadeTime), { Transparency = 1 }):Play()
+	Debris:AddItem(square, Config.BloodFadeTime)
+	task.delay(Config.BloodFadeTime, function()
+		live -= 1
+	end)
+end
+
+-- A splash at the cut, then a drip every Config.BloodDripInterval seconds for Config.BloodDuration that follows the body.
+local function bleed(character, cutPosition)
+	for _ = 1, Config.BloodSplashCount do
+		spawnDrip(cutPosition, 4)
+	end
+	local endsAt = os.clock() + Config.BloodDuration
+	while os.clock() < endsAt do
+		task.wait(Config.BloodDripInterval)
+		local root = character.Parent and character:FindFirstChild("HumanoidRootPart")
+		if not root then return end
+		spawnDrip(root.Position, 2)
+	end
+end
+
 -- Cuts the struck part of `character` at `point` (where the blade touched). `fromPosition` is where the blow
 -- came from. Does nothing for torso hits, or a head hit above the neck.
 function DismemberService.sever(character, struck, point, fromPosition)
@@ -199,8 +246,7 @@ function DismemberService.sever(character, struck, point, fromPosition)
 		cutAt = cutLimb(character, struck, point, fromPosition)
 	end
 	if cutAt then
-		-- Bleed on every client (the effect is client-side, so lots of drips don't load the server).
-		Remotes.Blood:FireAllClients(character, cutAt, struck.Name)
+		task.spawn(bleed, character, cutAt)
 	end
 end
 

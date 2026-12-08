@@ -149,7 +149,7 @@ local Config = {
 	DashCooldown = 1.5,           -- seconds between dashes (0.2s of dodge per 1.5s, about 13% uptime, down from 20%)
 }
 
--- Dismemberment (a killing blow cuts off the limb it hit; blood is client-side flat red squares, see Blood.luau)
+-- Dismemberment (a killing blow cuts off the limb it hit; blood is flat red squares made on the server, see DismemberService.luau)
 Config.DismemberEnabled = true
 Config.DismemberNeckFraction = 0.4  -- the head only comes off when hit in the lower 40% of it (chin to neck); higher is a plain kill
 Config.DismemberMinPiece = 0.15     -- a limb cut never leaves less than this fraction of its length on either side of the cut
@@ -160,6 +160,6 @@ Config.BloodDuration = 2            -- seconds a victim keeps dripping after a c
 Config.BloodDripInterval = 0.3      -- seconds between drips (guide suggests 0.2 to 0.4)
 Config.BloodSplashCount = 6         -- squares dropped at once when the limb comes off
 Config.BloodFadeTime = 2            -- seconds a square takes to fade away
-Config.BloodMaxSquares = 40         -- most squares alive at once per client (guide suggests 30 to 50)
+Config.BloodMaxSquares = 40         -- most squares alive at once on the server (guide suggests 30 to 50 per player)
 
 return Config
