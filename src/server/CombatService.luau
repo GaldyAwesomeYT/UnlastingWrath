@@ -18,6 +18,7 @@ local RoundState = require(script.Parent.RoundState)
 local BladeService = require(script.Parent.BladeService)
 local DismemberService = require(script.Parent.DismemberService)
 local WeaponService = require(script.Parent.WeaponService)
+local ProgressionService = require(script.Parent.ProgressionService)
 
 local CombatService = {}
 
@@ -47,6 +48,7 @@ local function getState(character)
 			baseWalkSpeed = 16,  -- the character's normal walk speed (read once, see refreshWalkSpeed)
 			baseSet = false,
 			legMultiplier = 1,   -- walk speed multiplier from missing legs (see updateLimbs)
+			skillSpeed = 1,      -- walk speed multiplier from skills (ProgressionService)
 			armsMissing = 0,     -- how many arms are cut off: 1 restricts the blade, 2 makes it useless
 			nextLimbScan = 0,
 			born = os.clock(),   -- when this character was first seen (missing parts are only checked a moment later)
@@ -102,7 +104,7 @@ local function refreshWalkSpeed(character, s)
 		s.baseSet = true
 		s.baseWalkSpeed = humanoid.WalkSpeed
 	end
-	local target = s.baseWalkSpeed * s.legMultiplier * (s.weakened and Config.WeakenedSpeedMultiplier or 1)
+	local target = s.baseWalkSpeed * s.legMultiplier * s.skillSpeed * (s.weakened and Config.WeakenedSpeedMultiplier or 1)
 	humanoid.WalkSpeed = target
 	character:SetAttribute("WalkSpeedTarget", target)
 end
@@ -147,6 +149,13 @@ local function updateLimbs(character, s, now)
 		return
 	end
 
+	-- Skills (and the duel switching them off) change walk speed too.
+	local skillSpeed = ProgressionService.mod(Players:GetPlayerFromCharacter(character), "Speed")
+	if skillSpeed ~= s.skillSpeed then
+		s.skillSpeed = skillSpeed
+		refreshWalkSpeed(character, s)
+	end
+
 	local legs = (missing.LeftLeg and 1 or 0) + (missing.RightLeg and 1 or 0)
 	local multiplier = legs == 0 and 1 or (legs == 1 and Config.OneLegSpeedMultiplier or Config.NoLegsSpeedMultiplier)
 	if multiplier ~= s.legMultiplier then
@@ -165,7 +174,7 @@ end
 local function addClash(character, s, now)
 	s.lastClash = now
 	if s.weakened then return end
-	s.clash = math.min(1, s.clash + Config.ClashBarGain)
+	s.clash = math.min(1, s.clash + Config.ClashBarGain * ProgressionService.mod(Players:GetPlayerFromCharacter(character), "ClashGain"))
 	if s.clash >= 1 then
 		startWeakened(character, s, now)
 	else
@@ -333,12 +342,13 @@ local function resolveHit(attacker, target, multiplier, struckPart, hitPoint)
 		return
 	end
 
-	local damage = Config.AttackDamage * (multiplier or 1)
+	local damage = Config.AttackDamage * (multiplier or 1) * ProgressionService.mod(attackerPlayer, "Damage")
 	if getState(attacker).weakened then
 		damage = damage * Config.WeakenedDamageMultiplier
 	end
 	if targetState.guarding then
-		damage = damage * (1 - Config.BlockReduction)
+		local reduction = math.clamp(Config.BlockReduction + ProgressionService.add(Players:GetPlayerFromCharacter(target), "Block"), 0, 0.9)
+		damage = damage * (1 - reduction)
 		notify(target, "Blocked")
 	end
 	local targetHumanoid = target:FindFirstChildOfClass("Humanoid")
@@ -356,6 +366,12 @@ local function resolveHit(attacker, target, multiplier, struckPart, hitPoint)
 	targetHumanoid:TakeDamage(damage)
 	if attackerPlayer then
 		lastHits[target] = { player = attackerPlayer, time = now }
+		-- Skills: a kill can heal the attacker.
+		local heal = ProgressionService.add(attackerPlayer, "KillHeal")
+		local attackerHumanoid = attacker:FindFirstChildOfClass("Humanoid")
+		if heal > 0 and targetHumanoid.Health <= 0 and attackerHumanoid and attackerHumanoid.Health > 0 then
+			attackerHumanoid.Health = math.min(attackerHumanoid.MaxHealth, attackerHumanoid.Health + heal)
+		end
 	end
 	notify(attacker, "Hit")
 end
@@ -448,7 +464,7 @@ local function checkSwings(dt)
 						local part, hitPoint = bladeHitPart(target, s.seg.base, s.seg.tip)
 						if part then
 							s.hitAt[target] = now
-							local bonus = now < s.quickDrawUntil and Config.QuickDrawBonus or 1
+							local bonus = now < s.quickDrawUntil and (Config.QuickDrawBonus + ProgressionService.add(Players:GetPlayerFromCharacter(character), "QuickDraw")) or 1
 							resolveHit(character, target, regionMultiplier(part) * bonus, part, hitPoint)
 						end
 					end
@@ -537,7 +553,7 @@ Remotes.Dash.OnServerEvent:Connect(function(player)
 
 	local s = getState(character)
 	local now = os.clock()
-	if pausedFor(character) or now < s.stunnedUntil or now - s.lastDash < Config.DashCooldown then return end
+	if pausedFor(character) or now < s.stunnedUntil or now - s.lastDash < Config.DashCooldown * ProgressionService.mod(player, "DashCooldown") then return end
 
 	s.lastDash = now
 	s.dashUntil = now + Config.DashDuration

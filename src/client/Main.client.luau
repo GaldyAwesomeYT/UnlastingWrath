@@ -18,6 +18,7 @@ local Practice = require(script.Parent.Practice)
 local KillCam = require(script.Parent.KillCam)
 local Notice = require(script.Parent.Notice)
 local LockWarning = require(script.Parent.LockWarning)
+local ShopScreen = require(script.Parent.ShopScreen)
 local LimbStatus = require(script.Parent.LimbStatus)
 
 local player = Players.LocalPlayer
@@ -114,21 +115,28 @@ local function playParryEffects()
 		BackgroundTransparency = 1,
 	}):Play()
 
-	if Config.ParrySoundId ~= "" then
-		local sound = Instance.new("Sound")
-		sound.SoundId = Config.ParrySoundId
-		sound.Volume = 1
-		sound.Parent = SoundService
-		sound:Play()
-		sound.Ended:Connect(function()
-			sound:Destroy()
-		end)
-		task.delay(5, function()
-			if sound.Parent then
-				sound:Destroy()
-			end
-		end)
+end
+
+-- Plays a one-shot sound for a feedback event (Config.FeedbackSounds; Parried falls back to Config.ParrySoundId).
+local function playFeedbackSound(kind)
+	local id = Config.FeedbackSounds[kind]
+	if (id == nil or id == "") and kind == "Parried" then
+		id = Config.ParrySoundId
 	end
+	if id == nil or id == "" then return end
+	local sound = Instance.new("Sound")
+	sound.SoundId = id
+	sound.Volume = 1
+	sound.Parent = SoundService
+	sound:Play()
+	sound.Ended:Connect(function()
+		sound:Destroy()
+	end)
+	task.delay(5, function()
+		if sound.Parent then
+			sound:Destroy()
+		end
+	end)
 end
 
 local feedbackToken = 0
@@ -138,6 +146,7 @@ local function showFeedback(kind)
 	if kind == "Parried" then
 		playParryEffects()
 	end
+	playFeedbackSound(kind)
 	feedbackToken += 1
 	local token = feedbackToken
 	feedbackLabel.Text = info.text
@@ -157,6 +166,8 @@ Controls.onChanged(refreshModeLabel)
 
 -- Leaderboard (the Scoreboard key): a fullscreen board with Server, Global and Regional tabs.
 local leaderboard = Leaderboard.start()
+-- Shop and skill tree (the Shop key), plus the coin counter in the corner.
+local shopScreen = ShopScreen.start()
 
 -- Round status (top center): countdown, kills, and winner messages.
 local statusLabel = Instance.new("TextLabel")
@@ -662,6 +673,10 @@ end)
 -- Config.DashDuration seconds (the client owns its physics, so this stays smooth and
 -- holding a movement key doesn't cancel it). The server is told to grant the dodge window.
 local lastDash = -math.huge
+-- The dash cooldown, with the skills' multiplier (the server publishes it as DashCooldownMult).
+local function dashCooldown()
+	return Config.DashCooldown * (player:GetAttribute("DashCooldownMult") or 1)
+end
 local function startDash()
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -669,7 +684,7 @@ local function startDash()
 	if not (humanoid and root and humanoid.Health > 0) then return end
 
 	local now = os.clock()
-	if now - lastDash < Config.DashCooldown then return end
+	if now - lastDash < dashCooldown() then return end
 
 	local dir = Vector3.new(humanoid.MoveDirection.X, 0, humanoid.MoveDirection.Z)
 	if dir.Magnitude < 0.01 then
@@ -725,12 +740,12 @@ dashLabel.Text = "DASH"
 dashLabel.Parent = dashBack
 
 RunService.RenderStepped:Connect(function()
-	local remaining = Config.DashCooldown - (os.clock() - lastDash)
+	local remaining = dashCooldown() - (os.clock() - lastDash)
 	if remaining <= 0 then
 		dashFill.Size = UDim2.fromScale(1, 1)
 		dashFill.BackgroundColor3 = Color3.fromRGB(120, 200, 255)
 	else
-		dashFill.Size = UDim2.fromScale(math.clamp(1 - remaining / Config.DashCooldown, 0, 1), 1)
+		dashFill.Size = UDim2.fromScale(math.clamp(1 - remaining / dashCooldown(), 0, 1), 1)
 		dashFill.BackgroundColor3 = Color3.fromRGB(70, 90, 110)
 	end
 end)
@@ -787,15 +802,23 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		leaderboard.close()
 		return
 	end
+	if input.KeyCode == Enum.KeyCode.Escape and shopScreen.isOpen() then
+		shopScreen.close()
+		return
+	end
 	if processed or (menu and menu.isOpen()) then return end
 
 	-- The keys are this player's own bindings (Controls), set on the Controls page of the menu.
 	-- The leaderboard key opens and closes the fullscreen board. While it is open, nothing else is read.
-	if Controls.matches("Scoreboard", input) then
+	if not shopScreen.isOpen() and Controls.matches("Scoreboard", input) then
 		leaderboard.toggle()
 		return
 	end
-	if leaderboard.isOpen() then return end
+	if not leaderboard.isOpen() and Controls.matches("Shop", input) then
+		shopScreen.toggle()
+		return
+	end
+	if leaderboard.isOpen() or shopScreen.isOpen() then return end
 
 	if Controls.matches("FreeCursor", input) then
 		Weapon.setFreeKey(true)
@@ -839,7 +862,7 @@ end)
 
 -- The mouse is free (and the blade and body hold still) while the title menu or the leaderboard is open.
 Weapon.start(function()
-	return (menu ~= nil and menu.isOpen()) or leaderboard.isOpen()
+	return (menu ~= nil and menu.isOpen()) or leaderboard.isOpen() or shopScreen.isOpen()
 end)
 HealthBars.start()
 require(script.Parent.RealTimeLighting).start()

@@ -18,6 +18,7 @@ ControlActions.list = {
 	{ id = "QuickDraw", label = "Quick draw (hold)", default = "Mouse:" .. Config.QuickDrawButton },
 	{ id = "FreeCursor", label = "Free cursor (hold)", default = "Key:" .. Config.FreeCursorKey },
 	{ id = "Scoreboard", label = "Scoreboard", default = "Key:Tab" },
+	{ id = "Shop", label = "Shop and skills", default = "Key:" .. Config.ShopKey },
 }
 
 -- Keys that can't be bound: movement, jump, and Escape (cancels a rebind and opens Roblox's menu).

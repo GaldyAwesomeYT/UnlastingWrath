@@ -6,7 +6,7 @@
 --   * Every Config.ArenaScanInterval the server works out who is inside the arena and sets the player attribute
 --     "InArena". CombatService lets two players fight when both have it (and clients lock on to each other with it).
 --     Match fighters, practicing players and dead players are never inside.
---   * A kill in the arena credits the killer (no score is kept) and sets the victim's "KilledBy" attribute, which
+--   * A kill in the arena counts toward the all-time leaderboards, earns coins, builds a streak, and sets the victim's "KilledBy" attribute, which
 --     the client's kill-cam reads.
 --   * Bowing (see onBow): two players in the arena who bow to each other start a 1v1.
 local Players = game:GetService("Players")
@@ -19,6 +19,8 @@ local CombatService = require(script.Parent.CombatService)
 local DismemberService = require(script.Parent.DismemberService)
 local WeaponService = require(script.Parent.WeaponService)
 local GameService = require(script.Parent.GameService)
+local LeaderboardService = require(script.Parent.LeaderboardService)
+local ProgressionService = require(script.Parent.ProgressionService)
 
 local ArenaService = {}
 
@@ -232,14 +234,38 @@ local function scan()
 	updateWarnings()
 end
 
+-- Arena kills count toward the all-time leaderboards, earn coins and skill points, and build a streak (player
+-- attribute "ArenaStreak", reset by dying). Killing the same player again within Config.ArenaKillRepeatTime counts for
+-- nothing, so friends can't farm each other.
+local lastKillOf = {} -- [killer] = { [victim] = os.clock() }
+
 local function onDeath(player, character)
+	player:SetAttribute("ArenaStreak", nil)
 	if not ArenaService.isInArena(player) then return end
 	local last = CombatService.getLastAttacker(character)
 	if not last or last.player == player or not ArenaService.isInArena(last.player) then return end
 	if os.clock() - last.time > Config.KillCredit then return end
-	player:SetAttribute("KilledBy", string.format("%d|%f", last.player.UserId, os.clock()))
-	Remotes.Notice:FireClient(last.player, "You defeated " .. player.DisplayName)
-	Remotes.Notice:FireClient(player, "Defeated by " .. last.player.DisplayName)
+	local killer = last.player
+	player:SetAttribute("KilledBy", string.format("%d|%f", killer.UserId, os.clock()))
+	Remotes.Notice:FireClient(player, "Defeated by " .. killer.DisplayName)
+
+	local history = lastKillOf[killer] or {}
+	lastKillOf[killer] = history
+	local before = history[player]
+	history[player] = os.clock()
+	if before and os.clock() - before < Config.ArenaKillRepeatTime then
+		Remotes.Notice:FireClient(killer, "You defeated " .. player.DisplayName .. " (again - no credit)")
+		return
+	end
+	local streak = (killer:GetAttribute("ArenaStreak") or 0) + 1
+	killer:SetAttribute("ArenaStreak", streak)
+	LeaderboardService.recordKill(killer)
+	ProgressionService.onKill(killer, "arena")
+	local text = "You defeated " .. player.DisplayName
+	if streak >= 2 then
+		text ..= " - streak of " .. streak
+	end
+	Remotes.Notice:FireClient(killer, text)
 end
 
 local function watch(player)
@@ -323,6 +349,7 @@ function ArenaService.start()
 	Players.PlayerRemoving:Connect(function(player)
 		offers[player] = nil
 		lockedOn[player] = nil
+		lastKillOf[player] = nil
 	end)
 	for _, player in ipairs(Players:GetPlayers()) do
 		watch(player)

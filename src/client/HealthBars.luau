@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
+local Shop = require(ReplicatedStorage.Shared.Shop)
 
 local HealthBars = {}
 
@@ -149,7 +150,10 @@ local function refresh()
 		bar.fill.Size = UDim2.fromScale(fraction, 1)
 		bar.fill.BackgroundColor3 = Color3.fromRGB(220, 70, 70):Lerp(Color3.fromRGB(80, 220, 110), fraction)
 		bar.text.Text = math.ceil(humanoid.Health) .. " / " .. math.ceil(humanoid.MaxHealth)
-		bar.name.Text = character.Name
+		local owner = Players:GetPlayerFromCharacter(character)
+		local title, titleColor = Shop.title(owner)
+		bar.name.Text = title and (title .. " " .. character.Name) or character.Name
+		bar.name.TextColor3 = titleColor or Color3.new(1, 1, 1)
 	end
 end
 

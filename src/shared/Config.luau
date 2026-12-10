@@ -64,6 +64,9 @@ local Config = {
 	WeakenedBladeResponsiveness = 0.25, -- multiplier on WeaponResponsiveness while weakened (lower = the blade takes longer to move)
 	WeakenedDamageMultiplier = 0.5, -- damage multiplier for the weakened player's hits
 	ParrySoundId = "",            -- e.g. "rbxassetid://123456789"; leave empty for silent parries
+	-- Sound per feedback event, played on the client of the player it happens to. Empty = silent. Fill in an
+	-- "rbxassetid://..." you have checked is usable (Parried falls back to ParrySoundId).
+	FeedbackSounds = { Parried = "", Clash = "", Hit = "", Blocked = "", Stunned = "", Weakened = "", Cut = "", Kicked = "", Dodged = "", Telegraph = "" },
 	BlockReduction = 0.3,         -- fraction of attack damage removed while guarding (30%)
 
 	-- Rounds
@@ -144,6 +147,17 @@ Config.KillCamTime = 3                -- seconds the camera circles your killer 
 Config.OpenArenaName = "OpenArena"    -- the model in Workspace
 Config.ArenaPortalName = "ArenaPortal" -- optional part in Workspace (in the lobby) that carries the "Enter the arena" prompt; built next to the spawn if missing
 Config.ArenaZoneMargin = 6            -- studs around the arena's floor that still count as inside
+Config.ArenaKillRepeatTime = 30       -- seconds before killing the same player again in the open arena counts for the leaderboard / streak
+Config.CoinsPerKill = 10              -- coins for a duel kill
+Config.CoinsPerArenaKill = 10         -- coins for an open-arena kill (the repeat-kill rule above applies)
+Config.CoinsPerMatchWin = 40          -- extra coins for winning a duel
+Config.CoinsPerMatchPlayed = 10       -- coins both fighters get for finishing a duel
+Config.KillsPerSkillPoint = 3         -- every this many kills (duel or arena) earn one skill point
+Config.RespecCost = 100               -- coins to refund every skill point and clear the skill tree
+Config.SkillsInDuels = false          -- false: skills are switched off for the two fighters of a duel (arena and dummies still use them)
+Config.ShopKey = "B"                  -- default key that opens the shop and skill tree
+Config.ProfileAutosave = 60           -- seconds between saves of a player's progress
+Config.ProfileLockTimeout = 120       -- seconds before another server may take over a player's saved data
 Config.ArenaScanInterval = 0.25       -- seconds between checks of who is inside the arena (sets the player attribute "InArena")
 Config.ArenaSpawnRadius = 0.8         -- entering players land at a random spot this fraction of the way out from the arena center (0 = center, 1 = edge)
 

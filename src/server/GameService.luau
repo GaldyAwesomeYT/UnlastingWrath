@@ -9,6 +9,7 @@ local RoundState = require(script.Parent.RoundState)
 local CombatService = require(script.Parent.CombatService)
 local LeaderboardService = require(script.Parent.LeaderboardService)
 local DismemberService = require(script.Parent.DismemberService)
+local ProgressionService = require(script.Parent.ProgressionService)
 
 local GameService = {}
 
@@ -168,9 +169,11 @@ local function awardPoint(killer, reason)
 	kills[killer] = (kills[killer] or 0) + 1
 	broadcastScores()
 	LeaderboardService.recordKill(killer) -- all-time global and regional totals
+	ProgressionService.onKill(killer, "duel") -- coins and skill points
 
 	if kills[killer] >= Config.KillsToWin then
 		RoundState.active = false
+		ProgressionService.onMatchEnd(killer, matchFighters)
 		broadcast(killer.Name .. " wins the match!")
 		return
 	end

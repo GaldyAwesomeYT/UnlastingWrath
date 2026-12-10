@@ -9,6 +9,7 @@ local Debris = game:GetService("Debris")
 local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
+local Shop = require(ReplicatedStorage.Shared.Shop)
 
 local DismemberService = {}
 
@@ -192,7 +193,7 @@ end
 -- the live count is capped at Config.BloodMaxSquares to keep a big fight cheap.
 local live = 0
 
-local function spawnDrip(origin, spread)
+local function spawnDrip(origin, spread, color)
 	if live >= Config.BloodMaxSquares then return end
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -208,7 +209,7 @@ local function spawnDrip(origin, spread)
 	square.CanQuery = false
 	square.CanTouch = false
 	square.Material = Enum.Material.SmoothPlastic
-	square.Color = Color3.fromRGB(200, 20, 20)
+	square.Color = color or Shop.DEFAULT_BLOOD
 	square.Size = Vector3.new(size, 0.05, size)
 	square.CFrame = CFrame.new(hit.Position + Vector3.new(0, 0.03, 0)) * CFrame.Angles(0, math.rad(math.random(0, 90)), 0)
 	square.Parent = effectsFolder()
@@ -223,15 +224,16 @@ end
 
 -- A splash at the cut, then a drip every Config.BloodDripInterval seconds for Config.BloodDuration that follows the body.
 local function bleed(character, cutPosition)
+	local color = Shop.bloodColor(character) -- the victim's equipped blood color, else red
 	for _ = 1, Config.BloodSplashCount do
-		spawnDrip(cutPosition, 4)
+		spawnDrip(cutPosition, 4, color)
 	end
 	local endsAt = os.clock() + Config.BloodDuration
 	while os.clock() < endsAt do
 		task.wait(Config.BloodDripInterval)
 		local root = character.Parent and character:FindFirstChild("HumanoidRootPart")
 		if not root then return end
-		spawnDrip(root.Position, 2)
+		spawnDrip(root.Position, 2, color)
 	end
 end
 
